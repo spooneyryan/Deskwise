@@ -1,0 +1,776 @@
+<Window x:Class="Deskwise.Editor.RulesEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Deskwise.Editor"
+        Title="Deskwise settings" Width="1180" Height="800" MinWidth="900" MinHeight="560"
+        ThemeMode="System" WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible" />
+        <local:NotConverter x:Key="Not" />
+        <Style x:Key="Section" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,22,0,4" />
+        </Style>
+        <Style x:Key="Help" TargetType="TextBlock">
+            <Setter Property="Opacity" Value="0.72" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+        <!-- A small "i" whose tooltip explains the section or option beside it. -->
+        <Style x:Key="Info" TargetType="TextBlock">
+            <Setter Property="Text" Value="&#xE946;" />
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Opacity" Value="0.6" />
+            <Setter Property="Padding" Value="3" />
+            <Setter Property="Cursor" Value="Help" />
+            <Setter Property="ToolTipService.InitialShowDelay" Value="100" />
+            <Setter Property="ToolTipService.ShowDuration" Value="120000" />
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Opacity" Value="1" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,14,0" />
+        </Style>
+        <Style x:Key="Error" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#E0605A" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </Trigger>
+                <Trigger Property="Text" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="PageTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="22" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="0,0,0,0">
+        <Grid.RowDefinitions>
+            <RowDefinition />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="190" />
+            <ColumnDefinition />
+        </Grid.ColumnDefinitions>
+
+        <!-- Pages -->
+        <Border Grid.Column="0" Background="#14808080" Padding="10,14,10,10">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="Deskwise" FontSize="17" FontWeight="SemiBold" Margin="10,0,0,12" />
+                <ListBox x:Name="Nav" SelectionChanged="Nav_SelectionChanged" Background="Transparent" BorderThickness="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBoxItem Tag="rules" Content="Rules" ToolTip="Which windows go where, and how they're grouped" />
+                    <ListBoxItem Tag="switcher" Content="Switcher" ToolTip="The window switcher: shortcut, previews, groups" />
+                    <ListBoxItem Tag="desktops" Content="Desktops" ToolTip="Switching between virtual desktops" />
+                    <ListBoxItem Tag="monitors" Content="Monitors" ToolTip="Sticky monitors, new windows, touchscreens" />
+                    <ListBoxItem Tag="advanced" Content="Advanced" ToolTip="Startup behaviour and the config file" />
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Column="1" Margin="22,14,18,0">
+            <!-- Rules page -->
+            <Grid x:Name="PageRules">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="330" />
+                    <ColumnDefinition Width="22" />
+                    <ColumnDefinition />
+                </Grid.ColumnDefinitions>
+
+        <DockPanel Grid.Column="0" x:Name="RuleListPane">
+            <TextBlock DockPanel.Dock="Top" Text="Rules" Style="{StaticResource PageTitle}" />
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Help}"
+                       Text="Checked top to bottom. For each setting, the first matching rule that sets it wins, so put specific rules above general ones." />
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                <WrapPanel>
+                    <Button Content="Add rule" Click="Add_Click" Margin="0,0,6,6" />
+                    <Button Content="Duplicate" Click="Duplicate_Click" Margin="0,0,6,6" IsEnabled="{Binding HasSelection}" />
+                    <Button Content="Delete" Click="Delete_Click" Margin="0,0,6,6" IsEnabled="{Binding HasSelection}" />
+                    <Button Content="↑" ToolTip="Move up (checked earlier)" Click="Up_Click" Margin="0,0,6,6" MinWidth="40" IsEnabled="{Binding HasSelection}" />
+                    <Button Content="↓" ToolTip="Move down (checked later)" Click="Down_Click" Margin="0,0,6,6" MinWidth="40" IsEnabled="{Binding HasSelection}" />
+                </WrapPanel>
+            </StackPanel>
+            <ListBox x:Name="RuleList" ItemsSource="{Binding Rules}" SelectedItem="{Binding Selected}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel Margin="0,3">
+                            <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Enabled}" VerticalAlignment="Top"
+                                      Margin="0,0,4,0" MinWidth="0" ToolTip="Turn this rule on or off" />
+                            <StackPanel>
+                                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Summary}" Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+
+                <!-- No rule selected -->
+                <TextBlock Grid.Column="2" Text="Select a rule to edit it, or choose “Add rule”." FontSize="15" Opacity="0.7"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" x:Name="EmptyText" />
+
+                <!-- First run: no rules at all -->
+                <StackPanel Grid.ColumnSpan="3" x:Name="FirstRulePanel" MaxWidth="560" VerticalAlignment="Center" Visibility="Collapsed">
+                    <TextBlock Text="Rules" Style="{StaticResource PageTitle}" HorizontalAlignment="Center" />
+                    <TextBlock Style="{StaticResource Help}" TextAlignment="Center" FontSize="15" Margin="0,10,0,18"
+                               Text="A rule tells Deskwise what to do with an app's windows: put them on a certain desktop or monitor, show them on every desktop, group them in the switcher, or hide them from it. You don't have any rules yet." />
+                    <Button Content="Add your first rule" Click="Add_Click" HorizontalAlignment="Center" Padding="22,9" FontSize="15"
+                            Style="{DynamicResource AccentButtonStyle}" />
+                </StackPanel>
+
+        <ScrollViewer Grid.Column="2" x:Name="RulePanel" VerticalScrollBarVisibility="Auto"
+                      DataContext="{Binding Selected}">
+            <StackPanel MaxWidth="780" HorizontalAlignment="Left" Margin="0,0,14,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
+                    <TextBox Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" FontSize="15" />
+                    <CheckBox Grid.Column="2" Content="Rule is on" IsChecked="{Binding Enabled}" Margin="16,0,0,0" />
+                </Grid>
+
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Section}" Text="Which windows" />
+                    <TextBlock Style="{StaticResource Info}" Margin="8,0,0,5" VerticalAlignment="Bottom">
+                        <TextBlock.ToolTip>
+                            <ToolTip MaxWidth="460">
+                                <TextBlock TextWrapping="Wrap" Text="Fill in one or more fields; a window has to match all of them. App, class and path accept * and ? wildcards. Title and app ID are patterns matched anywhere in the text, ignoring case." />
+                            </ToolTip>
+                        </TextBlock.ToolTip>
+                    </TextBlock>
+                </StackPanel>
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Fill in from an open window" Style="{StaticResource FieldLabel}" />
+                    <ComboBox Grid.Column="1" x:Name="WindowPicker"
+                              ItemsSource="{Binding DataContext.OpenWindows, RelativeSource={RelativeSource AncestorType=Window}}"
+                              SelectionChanged="WindowPicker_SelectionChanged" />
+                </Grid>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="130" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="App" Style="{StaticResource FieldLabel}" />
+                    <TextBox Grid.Row="0" Grid.Column="1" Margin="0,3" Text="{Binding Process, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="Program name without .exe, e.g. chrome, Discord, Topaz*" />
+                    <TextBlock Grid.Row="1" Text="Title contains" Style="{StaticResource FieldLabel}" />
+                    <TextBox Grid.Row="1" Grid.Column="1" Margin="0,3" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="e.g. YouTube, or ^Inbox for titles that start with Inbox" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Error}" Text="{Binding TitleError}" />
+                    <TextBlock Grid.Row="3" Text="Window class" Style="{StaticResource FieldLabel}" />
+                    <TextBox Grid.Row="3" Grid.Column="1" Margin="0,3" Text="{Binding Class, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Grid.Row="4" Text="App ID" Style="{StaticResource FieldLabel}" />
+                    <TextBox Grid.Row="4" Grid.Column="1" Margin="0,3" Text="{Binding AppId, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="The window's AppUserModelID. Installed web apps (PWAs) get their own." />
+                    <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource Error}" Text="{Binding AppIdError}" />
+                    <TextBlock Grid.Row="6" Text="Program path" Style="{StaticResource FieldLabel}" />
+                    <TextBox Grid.Row="6" Grid.Column="1" Margin="0,3" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="Full path of the .exe, e.g. C:\Program Files\*" />
+                </Grid>
+
+                <Border Margin="0,10,0,0" Padding="12,10" CornerRadius="6" BorderThickness="1" BorderBrush="#40808080">
+                    <StackPanel>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Refresh" Click="Refresh_Click" Padding="10,2" />
+                            <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"
+                                       Text="{Binding DataContext.MatchCount, RelativeSource={RelativeSource AncestorType=Window}}" />
+                        </DockPanel>
+                        <ItemsControl Margin="0,6,0,0"
+                                      ItemsSource="{Binding DataContext.MatchPreview, RelativeSource={RelativeSource AncestorType=Window}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Opacity="0.8" TextTrimming="CharacterEllipsis" Margin="0,1" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Style="{StaticResource Section}" Text="Where they go" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="130" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Size and place" Style="{StaticResource FieldLabel}" Margin="0" />
+                        <TextBlock Style="{StaticResource Info}" Margin="4,0,0,0" VerticalAlignment="Center">
+                            <TextBlock.ToolTip>
+                                <ToolTip MaxWidth="460">
+                                    <TextBlock TextWrapping="Wrap" Text="Where on its monitor the window goes, and how big: a half, a third, a quarter, or maximized. It is placed on the monitor chosen above, or on whichever monitor it opens on. For any other size, write “position” in the config file as left, top, width, height in percent of the screen: “25,0,50,100” is the middle half." />
+                                </ToolTip>
+                            </TextBlock.ToolTip>
+                        </TextBlock>
+                    </StackPanel>
+                    <ComboBox Grid.Row="2" Grid.Column="1" Margin="0,3"
+                              ItemsSource="{Binding DataContext.PositionOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                              DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Position}" />
+                    <TextBlock Text="Desktop" Style="{StaticResource FieldLabel}" />
+                    <ComboBox Grid.Column="1" Margin="0,3"
+                              ItemsSource="{Binding DataContext.DesktopOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                              DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Desktop}" />
+                    <TextBlock Grid.Row="1" Text="Monitor" Style="{StaticResource FieldLabel}" />
+                    <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,3"
+                              ItemsSource="{Binding DataContext.MonitorOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                              DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Monitor}" />
+                </Grid>
+                <StackPanel Orientation="Horizontal" Margin="130,10,0,0">
+                    <CheckBox IsChecked="{Binding Enforce}" Content="Keep it there" />
+                    <TextBlock Style="{StaticResource Info}" Margin="4,0,0,0" VerticalAlignment="Center">
+                        <TextBlock.ToolTip>
+                            <ToolTip MaxWidth="460">
+                                <TextBlock TextWrapping="Wrap" Text="Off: the window is placed when it opens, and you can move it afterwards. On: it is put back whenever it is moved, restored, or its title changes." />
+                            </ToolTip>
+                        </TextBlock.ToolTip>
+                    </TextBlock>
+                </StackPanel>
+                <CheckBox Margin="130,4,0,0" IsChecked="{Binding Follow}" Content="Switch to that desktop when a new window is sent there" />
+
+                <TextBlock Style="{StaticResource Section}" Text="In the switcher" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="130" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Group" Style="{StaticResource FieldLabel}" />
+                    <ComboBox Grid.Column="1" Margin="0,3" IsEditable="True"
+                              ItemsSource="{Binding DataContext.GroupOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                              Text="{Binding Group, UpdateSourceTrigger=PropertyChanged}"
+                              ToolTip="Windows with the same group name are shown together. Leave empty for no group." />
+                </Grid>
+                <CheckBox Margin="130,10,0,24" IsChecked="{Binding Hide}" Content="Hide these windows from the switcher" />
+            </StackPanel>
+        </ScrollViewer>
+            </Grid>
+
+            <ScrollViewer x:Name="PageSwitcher" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel MaxWidth="780" HorizontalAlignment="Left" Margin="0,0,14,0">
+                    <TextBlock Text="Switcher" Style="{StaticResource PageTitle}" />
+                    <TextBlock Style="{StaticResource Help}" Text="What Alt+Tab and Win+Tab open, and how windows look in Deskwise's switcher." />
+                <CheckBox Content="Use the Deskwise switcher" IsChecked="{Binding SwitcherEnabled}" Margin="0,3" />
+                <Grid Margin="0,8,0,0" IsEnabled="{Binding SwitcherEnabled}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="130" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Alt+Tab opens" Style="{StaticResource FieldLabel}" Margin="0" />
+                        <TextBlock Style="{StaticResource Info}" Margin="4,0,0,0" VerticalAlignment="Center">
+                            <TextBlock.ToolTip>
+                                <ToolTip MaxWidth="460">
+                                    <TextBlock TextWrapping="Wrap" Text="Quick view: a strip of this desktop's windows, most recent first. Hold the keys, press Tab to move, let go to switch. Full view: search, groups, desktops and every option; it stays open until you choose (opened with Alt+Tab, letting go of Alt chooses)." />
+                                </ToolTip>
+                            </TextBlock.ToolTip>
+                        </TextBlock>
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" Margin="0,3" ItemsSource="{Binding AltTabOptions}"
+                              DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding AltTabOpens}" />
+                    <TextBlock Grid.Row="1" Text="Win+Tab opens" Style="{StaticResource FieldLabel}" />
+                    <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,3" ItemsSource="{Binding WinTabOptions}"
+                              DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding WinTabOpens}" />
+                    <CheckBox Grid.Row="3" Grid.Column="1" Margin="0,3" IsChecked="{Binding QuickActiveMonitor}"
+                              Content="Quick view: only the windows on the monitor you're working on" />
+                    <TextBlock Grid.Row="4" Text="Extra shortcut" Style="{StaticResource FieldLabel}" Margin="0,8,0,0" />
+                    <TextBox Grid.Row="4" Grid.Column="1" Margin="0,8,0,3" Text="{Binding Hotkey, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="Another shortcut for the full view, e.g. Ctrl+Alt+Space. Leave empty for none." />
+                    <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource Error}" Text="{Binding HotkeyError}" />
+                </Grid>
+                <TextBlock Text="Full view" FontWeight="SemiBold" Margin="0,14,0,0" />
+                <Grid Margin="0,8,0,0" IsEnabled="{Binding SwitcherEnabled}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="130" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="2" Text="Group windows by" Style="{StaticResource FieldLabel}" />
+                    <ComboBox Grid.Row="2" Grid.Column="1" Margin="0,3" ItemsSource="{Binding GroupByOptions}"
+                              DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding GroupBy}" />
+                    <CheckBox Grid.Row="3" Grid.Column="1" Margin="0,8,0,3" Content="Show windows from every desktop" IsChecked="{Binding AllDesktops}" />
+                    <StackPanel Grid.Row="4" Grid.Column="1">
+                        <CheckBox Margin="0,3" Content="Show live previews" IsChecked="{Binding Thumbnails}" />
+                        <CheckBox Margin="24,3,0,3" IsChecked="{Binding LargeIcons}" IsEnabled="{Binding Thumbnails}"
+                                  Content="Show each app's icon big, in the corner of its preview" />
+                    </StackPanel>
+                    <TextBlock Grid.Row="5" Text="Monitors" Style="{StaticResource FieldLabel}" Margin="0,14,0,0" />
+                    <ComboBox Grid.Row="5" Grid.Column="1" Margin="0,14,0,3" ItemsSource="{Binding SwitcherMonitorOptions}"
+                              DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SwitcherMonitors}" />
+                    <TextBlock Grid.Row="6" Text="Opens on" Style="{StaticResource FieldLabel}" />
+                    <ComboBox Grid.Row="6" Grid.Column="1" Margin="0,3" ItemsSource="{Binding ShowOnOptions}"
+                              DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding ShowOn}"
+                              ToolTip="With a switcher on each monitor, this is the one you type into." />
+                    <CheckBox Grid.Row="7" Grid.Column="1" Margin="0,8,0,3" IsChecked="{Binding MonitorSections}"
+                              IsEnabled="{Binding SectionsApply}"
+                              Content="Split the switcher into a section for each monitor" />
+                </Grid>
+
+                <StackPanel IsEnabled="{Binding SwitcherEnabled}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="How groups look" FontWeight="SemiBold" Margin="0,16,0,6" />
+                        <TextBlock Style="{StaticResource Info}" Margin="8,0,0,5" VerticalAlignment="Bottom">
+                            <TextBlock.ToolTip>
+                                <ToolTip MaxWidth="460">
+                                    <TextBlock TextWrapping="Wrap" Text="Make a group's windows smaller or larger in the switcher, list them as just an icon and title, or show only its most recent few with a “Show all” button for the rest. “Windows” is the windows no rule puts in a group. You can also right-click any window in the switcher to change its group." />
+                                </ToolTip>
+                            </TextBlock.ToolTip>
+                        </TextBlock>
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding GroupLooks}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="190" />
+                                        <ColumnDefinition Width="170" />
+                                        <ColumnDefinition Width="230" />
+                                        <ColumnDefinition Width="170" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                    <ComboBox Grid.Column="1" Margin="0,0,8,0" ItemsSource="{Binding ScaleOptions}" DisplayMemberPath="Label"
+                                              SelectedValuePath="Value" SelectedValue="{Binding Scale}" />
+                                    <ComboBox Grid.Column="2" ItemsSource="{Binding StyleOptions}" DisplayMemberPath="Label"
+                                              SelectedValuePath="Value" SelectedValue="{Binding Style}" />
+                                    <ComboBox Grid.Column="3" Margin="8,0,0,0" ItemsSource="{Binding ShowOptions}" DisplayMemberPath="Label"
+                                              SelectedValuePath="Value" SelectedValue="{Binding Show}"
+                                              ToolTip="Show only the group's most recent windows, with a “Show all” button beside its name for the rest." />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <StackPanel IsEnabled="{Binding SwitcherEnabled}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Section}" Text="Appearance" />
+                        <TextBlock Style="{StaticResource Info}" Margin="8,0,0,5" VerticalAlignment="Bottom">
+                            <TextBlock.ToolTip>
+                                <ToolTip MaxWidth="460">
+                                    <TextBlock TextWrapping="Wrap" Text="Colours, how see-through the switcher is, and how round its corners are. Pick a theme, then change any colour; an empty colour field uses the theme's. The look takes effect the next time the switcher opens after you save. See-through and blur need Windows 11; live previews keep working with both." />
+                                </ToolTip>
+                            </TextBlock.ToolTip>
+                        </TextBlock>
+                    </StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="130" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Theme" Style="{StaticResource FieldLabel}" />
+                        <ComboBox Grid.Column="1" Grid.ColumnSpan="3" Margin="0,3" ItemsSource="{Binding ThemeOptions}"
+                                  DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding LookTheme}" />
+                        <TextBlock Grid.Row="1" Text="Accent" Style="{StaticResource FieldLabel}" />
+                        <Border Grid.Row="1" Grid.Column="1" Width="26" Height="26" CornerRadius="5" BorderThickness="1" BorderBrush="#66888888"
+                                Background="{Binding AccentSwatch}" Margin="0,3,8,3" />
+                        <TextBox Grid.Row="1" Grid.Column="2" Margin="0,3" Text="{Binding LookAccent, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="#RRGGBB, such as #3A7BD5, or a name such as teal. Empty: the theme's colour." />
+                        <StackPanel Grid.Row="1" Grid.Column="3" Orientation="Horizontal" Margin="8,3,0,3">
+                            <Button Content="Pick…" Tag="LookAccent" Click="PickColour_Click" Margin="0,0,6,0" />
+                            <Button Content="Theme's" Tag="LookAccent" Click="ThemeColour_Click" ToolTip="Use the theme's colour" />
+                            <Button Content="Windows' accent" Tag="windows" Click="WindowsAccent_Click" Margin="6,0,0,0" />
+                        </StackPanel>
+                        <TextBlock Grid.Row="2" Text="Background" Style="{StaticResource FieldLabel}" />
+                        <Border Grid.Row="2" Grid.Column="1" Width="26" Height="26" CornerRadius="5" BorderThickness="1" BorderBrush="#66888888"
+                                Background="{Binding BackgroundSwatch}" Margin="0,3,8,3" />
+                        <TextBox Grid.Row="2" Grid.Column="2" Margin="0,3" Text="{Binding LookBackground, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="#RRGGBB, such as #3A7BD5, or a name such as teal. Empty: the theme's colour." />
+                        <StackPanel Grid.Row="2" Grid.Column="3" Orientation="Horizontal" Margin="8,3,0,3">
+                            <Button Content="Pick…" Tag="LookBackground" Click="PickColour_Click" Margin="0,0,6,0" />
+                            <Button Content="Theme's" Tag="LookBackground" Click="ThemeColour_Click" ToolTip="Use the theme's colour" />
+                        </StackPanel>
+                        <TextBlock Grid.Row="3" Text="Cards" Style="{StaticResource FieldLabel}" />
+                        <Border Grid.Row="3" Grid.Column="1" Width="26" Height="26" CornerRadius="5" BorderThickness="1" BorderBrush="#66888888"
+                                Background="{Binding CardsSwatch}" Margin="0,3,8,3" />
+                        <TextBox Grid.Row="3" Grid.Column="2" Margin="0,3" Text="{Binding LookCards, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="#RRGGBB, such as #3A7BD5, or a name such as teal. Empty: the theme's colour." />
+                        <StackPanel Grid.Row="3" Grid.Column="3" Orientation="Horizontal" Margin="8,3,0,3">
+                            <Button Content="Pick…" Tag="LookCards" Click="PickColour_Click" Margin="0,0,6,0" />
+                            <Button Content="Theme's" Tag="LookCards" Click="ThemeColour_Click" ToolTip="Use the theme's colour" />
+                        </StackPanel>
+                        <TextBlock Grid.Row="4" Text="Text" Style="{StaticResource FieldLabel}" />
+                        <Border Grid.Row="4" Grid.Column="1" Width="26" Height="26" CornerRadius="5" BorderThickness="1" BorderBrush="#66888888"
+                                Background="{Binding TextSwatch}" Margin="0,3,8,3" />
+                        <TextBox Grid.Row="4" Grid.Column="2" Margin="0,3" Text="{Binding LookText, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="#RRGGBB, such as #3A7BD5, or a name such as teal. Empty: the theme's colour." />
+                        <StackPanel Grid.Row="4" Grid.Column="3" Orientation="Horizontal" Margin="8,3,0,3">
+                            <Button Content="Pick…" Tag="LookText" Click="PickColour_Click" Margin="0,0,6,0" />
+                            <Button Content="Theme's" Tag="LookText" Click="ThemeColour_Click" ToolTip="Use the theme's colour" />
+                        </StackPanel>
+                        <TextBlock Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Style="{StaticResource Error}" Text="{Binding LookError}" />
+                        <TextBlock Grid.Row="6" Text="See-through" Style="{StaticResource FieldLabel}" />
+                        <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,6">
+                            <Slider Width="260" Minimum="30" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                                    Value="{Binding LookSeeThrough}" VerticalAlignment="Center"
+                                    ToolTip="How solid the switcher's background is. The cards stay more solid, so they stay readable." />
+                            <TextBlock Text="{Binding SeeThroughText}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <CheckBox Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,3" IsChecked="{Binding LookBlur}" IsEnabled="{Binding SeeThroughOn}"
+                                  Content="Blur what's behind (frosted glass)" />
+                        <TextBlock Grid.Row="8" Text="Corners" Style="{StaticResource FieldLabel}" />
+                        <ComboBox Grid.Row="8" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,3" ItemsSource="{Binding CornerOptions}"
+                                  DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding LookCorners}" />
+                    </Grid>
+                    <!-- A small likeness of the switcher, in the chosen colours. -->
+                    <Border Margin="130,10,0,0" HorizontalAlignment="Left" Padding="12" Background="{Binding PreviewBackground}"
+                            CornerRadius="{Binding PreviewCorners}" BorderThickness="1" BorderBrush="#33888888">
+                        <StackPanel>
+                            <DockPanel Margin="2,0,2,8">
+                                <Border DockPanel.Dock="Right" Background="{Binding PreviewChip}" CornerRadius="{Binding PreviewChipCorners}" Padding="7,2">
+                                    <TextBlock Text="2  Dev" FontSize="12" Foreground="{Binding TextSwatch}" />
+                                </Border>
+                                <TextBlock Text="Type to filter windows…" Foreground="{Binding PreviewDim}" FontSize="13" />
+                            </DockPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="150" Margin="3" Padding="6" Background="{Binding PreviewCard}" CornerRadius="{Binding PreviewCorners}"
+                                        BorderThickness="2" BorderBrush="{Binding AccentSwatch}">
+                                    <StackPanel>
+                                        <Border Height="62" Background="{Binding PreviewInner}" CornerRadius="{Binding PreviewInnerCorners}" />
+                                        <TextBlock Text="Chosen window" Margin="0,6,0,0" FontSize="12" Foreground="{Binding TextSwatch}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Width="150" Margin="3" Padding="6" Background="{Binding PreviewCard}" CornerRadius="{Binding PreviewCorners}"
+                                        BorderThickness="2" BorderBrush="Transparent">
+                                    <StackPanel>
+                                        <Border Height="62" Background="{Binding PreviewInner}" CornerRadius="{Binding PreviewInnerCorners}" />
+                                        <DockPanel Margin="0,6,0,0">
+                                            <TextBlock DockPanel.Dock="Right" Text="3 Media" FontSize="11" Foreground="{Binding PreviewDim}" />
+                                            <TextBlock Text="Another window" FontSize="12" Foreground="{Binding TextSwatch}" />
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Button Content="Back to the dark look" Click="ResetLook_Click" HorizontalAlignment="Left" Margin="130,10,0,0" />
+                </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+            <ScrollViewer x:Name="PageDesktops" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel MaxWidth="780" HorizontalAlignment="Left" Margin="0,0,14,0">
+                    <TextBlock Text="Desktops" Style="{StaticResource PageTitle}" />
+                    <TextBlock Style="{StaticResource Help}" Text="How Deskwise works with Windows’ virtual desktops." />
+                <StackPanel Orientation="Horizontal" Margin="0,3">
+                    <CheckBox Content="Switch desktops instantly, without the slide animation" IsChecked="{Binding InstantDesktopSwitch}" />
+                    <TextBlock Style="{StaticResource Info}" Margin="4,0,0,0" VerticalAlignment="Center">
+                        <TextBlock.ToolTip>
+                            <ToolTip MaxWidth="460">
+                                <TextBlock TextWrapping="Wrap" Text="Windows slides every monitor when you switch, sticky ones included, and can't leave one out. With this on, Deskwise switches for Ctrl+Win+Left/Right and from the switcher, so nothing slides and a sticky monitor stays still. Task View, touchpad swipes and the taskbar still slide." />
+                            </ToolTip>
+                        </TextBlock.ToolTip>
+                    </TextBlock>
+                </StackPanel>
+                <CheckBox Content="If a rule names a desktop number that doesn't exist yet, create it"
+                          IsChecked="{Binding CreateMissingDesktops}" Margin="0,10,0,3" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Section}" Text="Shortcuts" />
+                    <TextBlock Style="{StaticResource Info}" Margin="8,0,0,5" VerticalAlignment="Bottom">
+                        <TextBlock.ToolTip>
+                            <ToolTip MaxWidth="460">
+                                <TextBlock TextWrapping="Wrap" Text="Hold the keys you pick and press a number from 1 to 9. They work anywhere, not only in the switcher. A window that is shown on every desktop can't be sent to one. Some combinations already do something in Windows or in an app (Alt + Shift changes keyboard language, Ctrl + Alt + a number is a shortcut in some programs): Deskwise takes them over while it runs." />
+                            </ToolTip>
+                        </TextBlock.ToolTip>
+                    </TextBlock>
+                </StackPanel>
+                <Grid Margin="0,3">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="230" />
+                        <ColumnDefinition Width="300" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Switch to a desktop" Style="{StaticResource FieldLabel}" />
+                    <ComboBox Grid.Column="1" Margin="0,3" ItemsSource="{Binding DesktopKeyOptions}"
+                              DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding DesktopSwitchKeys}" />
+                    <TextBlock Grid.Row="1" Text="Send the window you're in to a desktop" Style="{StaticResource FieldLabel}" TextWrapping="Wrap" />
+                    <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,3" ItemsSource="{Binding DesktopKeyOptions}"
+                              DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding DesktopMoveKeys}" />
+                    <CheckBox Grid.Row="2" Grid.Column="1" Margin="0,6,0,3" IsChecked="{Binding DesktopMoveFollows}"
+                              Content="Go to that desktop with the window" />
+                </Grid>
+                </StackPanel>
+            </ScrollViewer>
+            <ScrollViewer x:Name="PageMonitors" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel MaxWidth="860" HorizontalAlignment="Left" Margin="0,0,14,0">
+                    <TextBlock Text="Monitors" Style="{StaticResource PageTitle}" />
+                    <TextBlock Style="{StaticResource Help}" Text="What each display does: which ones stay put when you switch desktops, where new windows and links open, and where touches go." />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Section}" Text="Names" />
+                    <TextBlock Style="{StaticResource Info}" Margin="8,0,0,5" VerticalAlignment="Bottom">
+                        <TextBlock.ToolTip>
+                            <ToolTip MaxWidth="460">
+                                <TextBlock TextWrapping="Wrap" Text="Give a monitor a name, such as Main or Touch. It is shown in the switcher, its right-click menu, the activity log and the lists on these pages, and a rule can name it: “monitor”: “Touch” in the config file. Names are kept by Windows' device name (DISPLAY1), so they stay with the monitor if the numbers change. Leave a name empty for “Monitor 1”." />
+                            </ToolTip>
+                        </TextBlock.ToolTip>
+                    </TextBlock>
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding MonitorNames}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="330" />
+                                    <ColumnDefinition Width="240" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                <TextBox Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged, Delay=400}" ToolTip="Empty: “Monitor” and its number" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Style="{StaticResource Error}" Text="{Binding MonitorNameError}" />
+                <Button Content="Show which is which" Click="IdentifyMonitors_Click" HorizontalAlignment="Left" Margin="0,6,0,0"
+                        ToolTip="Shows each monitor's name and number on it for a few seconds" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Section}" Text="Sticky monitors" />
+                    <TextBlock Style="{StaticResource Info}" Margin="8,0,0,5" VerticalAlignment="Bottom">
+                        <TextBlock.ToolTip>
+                            <ToolTip MaxWidth="460">
+                                <TextBlock TextWrapping="Wrap" Text="Windows on a sticky monitor show on every desktop, so switching desktops only changes your other monitors. A window dragged onto one is pinned; dragged off, it goes back to a single desktop. Rules that name a desktop take priority." />
+                            </ToolTip>
+                        </TextBlock.ToolTip>
+                    </TextBlock>
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding StickyMonitors}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" Margin="0,3" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Section}" Text="New windows" />
+                    <TextBlock Style="{StaticResource Info}" Margin="8,0,0,5" VerticalAlignment="Bottom">
+                        <TextBlock.ToolTip>
+                            <ToolTip MaxWidth="460">
+                                <TextBlock TextWrapping="Wrap" Text="Deskwise moves each window that opens somewhere else. A rule that picks a monitor for a window still wins, and a tab dragged out of a browser stays where you drop it, as do dialogs. Without the box ticked, an app that's just starting keeps its windows where it remembers them, such as a browser restoring its last session. New tabs open inside an existing window, so they go wherever that window is." />
+                            </ToolTip>
+                        </TextBlock.ToolTip>
+                    </TextBlock>
+                </StackPanel>
+                <Grid Margin="0,3">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="130" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Open them on" VerticalAlignment="Center" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding NewWindowsOptions}"
+                              DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding NewWindowsOn}" />
+                </Grid>
+                <CheckBox Content="Also move the windows an app opens while it's starting up" IsChecked="{Binding NewWindowsIncludeStartup}"
+                          IsEnabled="{Binding NewWindowsMoved}" Margin="0,6,0,3" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Section}" Text="Links" />
+                    <TextBlock Style="{StaticResource Info}" Margin="8,0,0,5" VerticalAlignment="Bottom">
+                        <TextBlock.ToolTip>
+                            <ToolTip MaxWidth="460">
+                                <TextBlock TextWrapping="Wrap" Text="A link clicked in another app opens as a tab in whichever browser window you used last, even one on another monitor. When Deskwise is the app Windows gives links to, it first brings forward your most recent browser window on the monitor below, so the link opens there, or opens a new window there. The link itself goes to your browser as before." />
+                            </ToolTip>
+                        </TextBlock.ToolTip>
+                    </TextBlock>
+                </StackPanel>
+                <Grid Margin="0,3">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="130" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Open them on" VerticalAlignment="Center" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding LinksOptions}"
+                              DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding LinksOn}" />
+                </Grid>
+                <TextBlock x:Name="LinkStatusText" TextWrapping="Wrap" Margin="0,10,0,6" />
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="LinkSetupButton" Content="Set up Deskwise for links" Click="LinkSetup_Click" Margin="0,0,6,0" />
+                    <Button Content="Open Windows' default apps" Click="LinkDefaults_Click" Margin="0,0,6,0" />
+                    <Button x:Name="LinkRemoveButton" Content="Remove" Click="LinkRemove_Click" />
+                </StackPanel>
+                <TextBlock Text="Setting up and removing apply right away. Save and Revert don't affect them." FontWeight="SemiBold" Margin="0,8,0,0" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Rules for certain sites" FontWeight="SemiBold" Margin="0,16,0,6" />
+                    <TextBlock Style="{StaticResource Info}" Margin="8,0,0,6" VerticalAlignment="Bottom">
+                        <TextBlock.ToolTip>
+                            <ToolTip MaxWidth="460">
+                                <TextBlock TextWrapping="Wrap" Text="Send links to certain sites to another browser, browser profile or monitor. Write the site as “github.com” (its subdomains count too), or with a path, “google.com/maps”; * stands for anything. The first rule that fits wins. These only work while Deskwise is the app Windows gives links to. With a profile, the browser puts the link in that profile's own last window, wherever it is; only a window it newly opens is moved to the monitor." />
+                            </ToolTip>
+                        </TextBlock.ToolTip>
+                    </TextBlock>
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding LinkRules}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="190" />
+                                    <ColumnDefinition Width="160" />
+                                    <ColumnDefinition Width="160" />
+                                    <ColumnDefinition Width="190" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox Text="{Binding Match, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0" ToolTip="The site, such as github.com or google.com/maps" />
+                                <ComboBox Grid.Column="1" Margin="0,0,6,0" ItemsSource="{Binding BrowserOptions}" DisplayMemberPath="Label"
+                                          SelectedValuePath="Value" SelectedValue="{Binding Browser}" ToolTip="The browser" />
+                                <ComboBox Grid.Column="2" Margin="0,0,6,0" ItemsSource="{Binding ProfileOptions}" DisplayMemberPath="Label"
+                                          SelectedValuePath="Value" SelectedValue="{Binding Profile}" ToolTip="The browser's profile (Chrome, Edge, Brave, Vivaldi)" />
+                                <ComboBox Grid.Column="3" Margin="0,0,6,0" ItemsSource="{Binding MonitorOptions}" DisplayMemberPath="Label"
+                                          SelectedValuePath="Value" SelectedValue="{Binding Monitor}" ToolTip="The monitor" />
+                                <Button Grid.Column="4" Content="✕" Click="LinkRuleRemove_Click" ToolTip="Remove this rule" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Content="Add a site rule" Click="LinkRuleAdd_Click" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Section}" Text="Window layout" />
+                    <TextBlock Style="{StaticResource Info}" Margin="8,0,0,5" VerticalAlignment="Bottom">
+                        <TextBlock.ToolTip>
+                            <ToolTip MaxWidth="460">
+                                <TextBlock TextWrapping="Wrap" Text="Deskwise notes where every window is, every couple of seconds, for each arrangement of monitors. When a monitor is unplugged or the PC sleeps, Windows often pushes all the windows onto one screen; once the monitors are back as they were, Deskwise puts the windows back, maximized ones included. It remembers only while it runs, and only windows that were open before the change." />
+                            </ToolTip>
+                        </TextBlock.ToolTip>
+                    </TextBlock>
+                </StackPanel>
+                <CheckBox Content="Put windows back where they were after a monitor reconnects or the PC wakes"
+                          IsChecked="{Binding RestoreLayout}" Margin="0,3" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Section}" Text="Touchscreens" />
+                    <TextBlock Style="{StaticResource Info}" Margin="8,0,0,5" VerticalAlignment="Bottom">
+                        <TextBlock.ToolTip>
+                            <ToolTip MaxWidth="460">
+                                <TextBlock TextWrapping="Wrap" Text="Pick the display a touchscreen's touches go to, for when touching one screen moves the pointer on another. This changes a Windows setting straight away (Windows asks for administrator permission), so it doesn't need Save." />
+                            </ToolTip>
+                        </TextBlock.ToolTip>
+                    </TextBlock>
+                </StackPanel>
+                <TextBlock Text="Applies right away. Save and Revert don't affect it." FontWeight="SemiBold" Margin="0,0,0,6" />
+                <TextBlock Text="No touchscreen found." Opacity="0.72" Margin="0,2"
+                           Visibility="{Binding NoTouchScreens, Converter={StaticResource Visible}}" />
+                <ItemsControl ItemsSource="{Binding TouchScreens}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,4,0,6">
+                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Its touches go to" Style="{StaticResource FieldLabel}" />
+                                    <ComboBox Width="380" ItemsSource="{Binding MonitorOptions}" DisplayMemberPath="Label"
+                                              SelectedValuePath="Value" SelectedValue="{Binding Selected}" IsEnabled="{Binding Busy, Converter={StaticResource Not}}" />
+                                    <Button Content="Apply" Margin="8,0,0,0" MinWidth="80" Click="TouchApply_Click" IsEnabled="{Binding CanApply}"
+                                            ToolTip="Windows asks for administrator permission, then the touchscreen restarts for a moment." />
+                                </StackPanel>
+                                <TextBlock Text="{Binding Status}" Style="{StaticResource Help}" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                    <Button Content="Look again" Click="TouchRefresh_Click" Margin="0,0,8,0"
+                            ToolTip="Finds touchscreens again, after you plug one in or change displays." />
+                    <Button Content="Windows' touch setup…" Click="TouchSetup_Click"
+                            ToolTip="Windows' own setup: it shows a message on each display in turn, and you touch the screen it's on." />
+                </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+            <ScrollViewer x:Name="PageAdvanced" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel MaxWidth="780" HorizontalAlignment="Left" Margin="0,0,14,0">
+                    <TextBlock Text="Advanced" Style="{StaticResource PageTitle}" />
+                    <TextBlock Style="{StaticResource Help}" Text="Startup behaviour and the file your settings are kept in." />
+                <CheckBox Content="Apply rules to windows that are already open when Deskwise starts or rules are saved"
+                          IsChecked="{Binding ApplyOnStartup}" Margin="0,8,0,3" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Section}" Text="Config file" />
+                    <TextBlock Style="{StaticResource Info}" Margin="8,0,0,5" VerticalAlignment="Bottom">
+                        <TextBlock.ToolTip>
+                            <ToolTip MaxWidth="460">
+                                <TextBlock TextWrapping="Wrap" Text="Everything in this window is saved to one text file. You can edit it by hand; Deskwise picks up saved changes by itself." />
+                            </ToolTip>
+                        </TextBlock.ToolTip>
+                    </TextBlock>
+                </StackPanel>
+                <TextBlock x:Name="ConfigPathText" TextWrapping="Wrap" Margin="0,0,0,8" FontFamily="Consolas" />
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="Open config file" Click="OpenJson_Click" />
+                </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- Bottom bar -->
+        <Border Grid.Row="1" Grid.ColumnSpan="2" BorderBrush="#30808080" BorderThickness="0,1,0,0" Padding="18,12,18,14">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="Revert" Click="Revert_Click" Margin="0,0,8,0" IsEnabled="{Binding IsDirty}" />
+                    <Button Content="Save" Click="Save_Click" MinWidth="110" IsDefault="False"
+                            Style="{DynamicResource AccentButtonStyle}" />
+                </StackPanel>
+                <TextBlock Text="{Binding Status}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>
