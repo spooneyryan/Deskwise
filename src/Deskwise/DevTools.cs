@@ -699,7 +699,7 @@ static class DevTools
         File.WriteAllText(outPath, report.ToString());
     }
 
-    static void PumpFor(int ms)
+    internal static void PumpFor(int ms)
     {
         var frame = new System.Windows.Threading.DispatcherFrame();
         var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
@@ -838,7 +838,7 @@ static class DevTools
         }
     }
 
-    sealed class TestHost(RuleConfig config, string savePath) : ISwitcherHost
+    internal sealed class TestHost(RuleConfig config, string savePath) : ISwitcherHost
     {
         public RuleConfig Config { get; private set; } = config;
         public List<string> Log { get; } = new();

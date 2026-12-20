@@ -101,7 +101,8 @@ public static class SwitcherTheme
     {
         var p = Compute(a);
         double cards = p.SeeThrough + (1 - p.SeeThrough) * 0.5; // cards stay more solid than the window, to stay readable
-        SwitcherPanel.Bg = Solid(p.Background, p.SeeThrough);
+        // Blurred, Windows draws the background (tinted acrylic, see StyleWindow), so the window's own stays clear.
+        SwitcherPanel.Bg = Frosted(p) ? Solid(p.Background, 0) : Solid(p.Background, p.SeeThrough);
         SwitcherPanel.CardBg = SwitcherPanel.ChipBg = Solid(p.Card, cards);
         SwitcherPanel.CardHover = Solid(p.CardHover, cards);
         SwitcherPanel.PreviewBg = Solid(p.Preview, cards);
@@ -119,6 +120,34 @@ public static class SwitcherTheme
     /// <summary>Changes when the switcher's windows must be built again for the look to take.</summary>
     public static string Key(SwitcherAppearance? a) => Compute(a) is var p ? $"{p}" : "";
 
+    /// <summary>See-through and blurred: the background is Windows' acrylic, tinted with the background colour.</summary>
+    public static bool Frosted(SwitcherPalette p) => p.SeeThrough < 0.999 && p.Blur;
+
+    [StructLayout(LayoutKind.Sequential)] struct AccentPolicy { public int State, Flags; public uint Gradient; public int Animation; }
+    [StructLayout(LayoutKind.Sequential)] struct CompositionData { public int Attribute; public IntPtr Data; public int Size; }
+    [DllImport("user32.dll")] static extern bool SetWindowCompositionAttribute(IntPtr hwnd, ref CompositionData data);
+    const int WCA_ACCENT_POLICY = 19, ACCENT_ENABLE_ACRYLICBLURBEHIND = 4;
+
+    /// <summary>
+    /// Acrylic behind the whole window, tinted <paramref name="tint"/> at <paramref name="alpha"/>. Unlike the
+    /// system backdrop (DWMWA_SYSTEMBACKDROP_TYPE), which turns flat grey whenever the window hasn't the focus,
+    /// this blurs whether or not it has, which the switcher's windows often haven't.
+    /// </summary>
+    internal static void Acrylic(IntPtr hwnd, Color tint, double alpha)
+    {
+        uint a = (uint)Math.Round(Math.Clamp(alpha, 0, 1) * 255);
+        var policy = new AccentPolicy { State = ACCENT_ENABLE_ACRYLICBLURBEHIND, Flags = 2, Gradient = a << 24 | (uint)tint.B << 16 | (uint)tint.G << 8 | tint.R };
+        int size = Marshal.SizeOf<AccentPolicy>();
+        var ptr = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(policy, ptr, false);
+            var data = new CompositionData { Attribute = WCA_ACCENT_POLICY, Data = ptr, Size = size };
+            SetWindowCompositionAttribute(hwnd, ref data);
+        }
+        finally { Marshal.FreeHGlobal(ptr); }
+    }
+
     [StructLayout(LayoutKind.Sequential)] struct MARGINS { public int l, r, t, b; }
     [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS m);
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
@@ -126,7 +155,7 @@ public static class SwitcherTheme
 
     /// <summary>
     /// Dark or light frame, square or round corners, and, when see-through, lets what's behind show (DWM's frame
-    /// over the whole window), frosted with Windows' acrylic when blurred. Live previews keep working either way.
+    /// over the whole window), frosted with acrylic when blurred. Live previews keep working either way.
     /// </summary>
     public static void StyleWindow(IntPtr hwnd, SwitcherPalette p)
     {
@@ -137,7 +166,8 @@ public static class SwitcherTheme
         if (HwndSource.FromHwnd(hwnd) is { CompositionTarget: { } target }) target.BackgroundColor = Colors.Transparent;
         var all = new MARGINS { l = -1, r = -1, t = -1, b = -1 };
         DwmExtendFrameIntoClientArea(hwnd, ref all);
-        int backdrop = p.Blur ? 3 /* acrylic */ : 1 /* none: plain see-through */;
-        DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
+        int none = 1; // no system backdrop: it would go flat grey without the focus
+        DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref none, sizeof(int));
+        if (Frosted(p)) Acrylic(hwnd, p.Background, p.SeeThrough);
     }
 }

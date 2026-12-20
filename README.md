@@ -204,8 +204,9 @@ be a number or a word that already picks a monitor (primary, secondary, mouse…
 the accent, background, card and text colours, how see-through the switcher is, whether what's behind is blurred,
 and how round the corners are, with a small likeness of the switcher that changes as you pick. In the config
 file it is `switcher.appearance`, e.g. `{ "theme": "light", "accent": "windows", "opacity": 0.8, "corners": 14 }`.
-See-through uses Windows 11's own frame over the whole switcher, clear or frosted (acrylic), so live previews
-keep working. The cards stay more solid than the background so they stay readable. A new look takes effect the
+See-through uses Windows 11's own frame over the whole switcher, so live previews keep working. Frosted uses
+the acrylic blur that works whether or not the switcher has the focus (Windows 11's newer backdrop goes flat
+grey without it, and the switcher often hasn't it), tinted with the background colour. The cards stay more solid than the background so they stay readable. A new look takes effect the
 next time the switcher opens; Deskwise rebuilds it, unseen, after each save.
 
 **Desktop shortcuts.** On the *Desktops* page, pick the keys that, held with a number from 1 to 9, switch to
@@ -272,6 +273,8 @@ sessions, media sessions and window app IDs. `--test-mute App` mutes a silent ap
 `--test-links out.txt` checks which browser window a link would go to, with made-up windows; it opens nothing.
 `--probe-backdrop out.txt` shows test windows for a few seconds and reads the screen to see which ways of
 making a window see-through work on this PC.
+`--test-see-through out.txt` opens the real switcher, red and half solid, over a green window, and reads
+the screen: solid, clear and frosted, on a first and a second open.
 `--test-extras out.txt` checks the appearance (including a see-through window on screen), desktop shortcut keys (no desktop is switched), sizing and placing a window,
 putting windows back, and link rules; it shows a small window of its own for a few seconds.
 `--test-alt-tab out.txt` sends Alt+Tab and Ctrl+Win+arrow presses through the keyboard hook (claimed, so nothing

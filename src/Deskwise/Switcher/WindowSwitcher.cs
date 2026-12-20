@@ -540,6 +540,7 @@ public sealed partial class WindowSwitcher
     }
 
     internal IReadOnlyList<Entry> VisibleEntries => _visible;
+    internal IReadOnlyList<SwitcherPanel> Panels => _panels;
 
     /// <summary>For <see cref="DevTools"/>: one of Deskwise's own windows to list (its others never are).</summary>
     internal IntPtr TestWindow { get; set; }

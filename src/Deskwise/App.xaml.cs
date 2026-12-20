@@ -57,6 +57,7 @@ public partial class App : Application, ISwitcherHost
             if (e.Args[i] == "--test-links") { DevTools.TestLinks(Path.GetFullPath(e.Args[i + 1])); Shutdown(); return; }
             if (e.Args[i] == "--open-test-window") { ExtraTests.OpenOne(e.Args[i + 1]); Shutdown(); return; }
             if (e.Args[i] == "--probe-backdrop") { BackdropProbe.Run(Path.GetFullPath(e.Args[i + 1])); Shutdown(); return; }
+            if (e.Args[i] == "--test-see-through") { SeeThroughTest.Run(_configPath, Path.GetFullPath(e.Args[i + 1])); Shutdown(); return; }
             if (e.Args[i] == "--test-extras") { ExtraTests.Run(Path.GetFullPath(e.Args[i + 1])); Shutdown(); return; }
             if (e.Args[i] == "--test-drag") { DevTools.TestDrag(_configPath, Path.GetFullPath(e.Args[i + 1])); Shutdown(); return; }
             if (e.Args[i] == "--test-mute") { DevTools.TestMute(e.Args[i + 1]); Shutdown(); return; }

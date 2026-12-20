@@ -220,9 +220,12 @@ static class ExtraTests
                 var winAccent = Switcher.SwitcherTheme.WindowsAccent();
                 Check(Switcher.SwitcherTheme.Compute(new SwitcherAppearance { Accent = "windows" }).Accent == (winAccent ?? dark.Accent),
                     $"\"windows\" accent is Windows' own ({(winAccent is { } wa ? Switcher.SwitcherTheme.Hex(wa) : "none set")})");
-                var applied = Switcher.SwitcherTheme.Apply(new SwitcherAppearance { Opacity = 0.6 });
+                var applied = Switcher.SwitcherTheme.Apply(new SwitcherAppearance { Opacity = 0.6, Blur = false });
                 Check(((System.Windows.Media.SolidColorBrush)Switcher.SwitcherPanel.Bg).Color.A == 153 && ((System.Windows.Media.SolidColorBrush)Switcher.SwitcherPanel.CardBg).Color.A == 204,
-                    "60% solid: the background at 60%, cards at 80%");
+                    "60% solid, clear: the background at 60%, cards at 80%");
+                Switcher.SwitcherTheme.Apply(new SwitcherAppearance { Opacity = 0.6 });
+                Check(((System.Windows.Media.SolidColorBrush)Switcher.SwitcherPanel.Bg).Color.A == 0 && ((System.Windows.Media.SolidColorBrush)Switcher.SwitcherPanel.CardBg).Color.A == 204,
+                    "60% solid, blurred: the window's background left to the tinted acrylic, cards at 80%");
                 Switcher.SwitcherTheme.Apply(null);
                 Check(Switcher.SwitcherTheme.Key(null) == Switcher.SwitcherTheme.Key(new SwitcherAppearance()) && Switcher.SwitcherTheme.Key(null) != Switcher.SwitcherTheme.Key(new SwitcherAppearance { Opacity = 0.9 }),
                     "the switcher is rebuilt only when the look really changes");
@@ -264,7 +267,7 @@ static class ExtraTests
                         {
                             (1.0, _) => parts[0] > 240 && parts[1] < 15,                       // solid red
                             (_, false) => parts[0] is > 110 and < 145 && parts[1] is > 85 and < 115, // red over green, half and half
-                            _ => parts[0] > 100,                                                // frosted: reddish, blurred
+                            _ => parts[0] > 90 && parts[1] > 40,                                // frosted: red and the green behind, blurred
                         };
                         Check(pass, $"{(op == 1 ? "solid" : $"{op:P0} solid{(blur ? ", blurred" : ", clear")}")}: red over green shows {px}");
                         test.Close();

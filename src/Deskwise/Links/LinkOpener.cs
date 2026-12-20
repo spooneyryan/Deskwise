@@ -212,7 +212,7 @@ public static class LinkOpener
                     using var client = clients.OpenSubKey(id);
                     using var cmd = client?.OpenSubKey(@"shell\open\command");
                     var path = ExeOf(cmd?.GetValue(null) as string);
-                    if (path is null || !File.Exists(path) || IsOwn(path) || Path.GetFileName(path).Equals("iexplore.exe", StringComparison.OrdinalIgnoreCase) || found.Any(f => f.Item2.Equals(path, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (path is null || !File.Exists(path) || IsOwn(path) || Path.GetFileName(path) is var file && (file.Equals("iexplore.exe", StringComparison.OrdinalIgnoreCase) || file.Equals("Deskwise.exe", StringComparison.OrdinalIgnoreCase)) || found.Any(f => f.Item2.Equals(path, StringComparison.OrdinalIgnoreCase))) continue;
                     found.Add((client?.GetValue(null) as string is { Length: > 0 } name ? name : Path.GetFileNameWithoutExtension(path), path));
                 }
             }

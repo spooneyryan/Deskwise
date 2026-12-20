@@ -36,60 +36,88 @@ static class BackdropProbe
         return $"{c.R},{c.G},{c.B}";
     }
 
+    [StructLayout(LayoutKind.Sequential)] struct AccentPolicy { public int State, Flags; public uint Gradient; public int Animation; }
+    [StructLayout(LayoutKind.Sequential)] struct CompositionData { public int Attribute; public IntPtr Data; public int Size; }
+    [DllImport("user32.dll")] static extern IntPtr DefWindowProc(IntPtr hwnd, int msg, IntPtr wp, IntPtr lp);
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wp, IntPtr lp);
+    [DllImport("user32.dll")] static extern bool SetWindowCompositionAttribute(IntPtr hwnd, ref CompositionData data);
+
+    internal static void Accent(IntPtr hwnd, int state, uint gradient)
+    {
+        var policy = new AccentPolicy { State = state, Flags = 2, Gradient = gradient };
+        var size = Marshal.SizeOf<AccentPolicy>();
+        var ptr = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(policy, ptr, false);
+            var data = new CompositionData { Attribute = 19 /* WCA_ACCENT_POLICY */, Data = ptr, Size = size };
+            SetWindowCompositionAttribute(hwnd, ref data);
+        }
+        finally { Marshal.FreeHGlobal(ptr); }
+    }
+
+    /// <summary>
+    /// Shows a see-through red test window, without focus, over green and black stripes in each way of blurring,
+    /// and reads two neighbouring stripes: blurred, they read alike and greenish; a flat fallback reads grey.
+    /// </summary>
     public static void Run(string outPath)
     {
         var lines = new List<string>();
         var work = Monitors.GetAll().First(m => m.IsPrimary).WorkArea;
         int x = work.Left + 300, y = work.Top + 200, w = 360, h = 240;
-        Window Make(Color bg, bool top)
+        Window Make(Brush bg, bool top)
         {
-            var win = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Topmost = top, Background = new SolidColorBrush(bg) };
+            var win = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Topmost = top, Background = bg };
             var hw = new WindowInteropHelper(win).EnsureHandle();
             Native.SetWindowPos(hw, IntPtr.Zero, x, y, w, h, Native.SWP_NOACTIVATE | Native.SWP_NOZORDER);
             return win;
         }
-        var green = Make(Color.FromRgb(0, 200, 0), false);
-        var blue = Make(Color.FromRgb(0, 0, 255), false);
-        var bhw = new WindowInteropHelper(blue).Handle;
-        Native.SetWindowPos(bhw, IntPtr.Zero, x + 1200, y, w, h, Native.SWP_NOACTIVATE | Native.SWP_NOZORDER);
-        green.Show();
-        blue.Show();
+        // Stripes 12 device pixels wide (the brush works in DIPs: divide by the scale).
+        var stripes = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(24, 0), MappingMode = BrushMappingMode.Absolute, SpreadMethod = GradientSpreadMethod.Repeat };
+        stripes.GradientStops.Add(new GradientStop(Color.FromRgb(0, 220, 0), 0)); stripes.GradientStops.Add(new GradientStop(Color.FromRgb(0, 220, 0), 0.5));
+        stripes.GradientStops.Add(new GradientStop(Colors.Black, 0.5)); stripes.GradientStops.Add(new GradientStop(Colors.Black, 1));
+        var back = Make(stripes, true);
+        back.Show();
+        Pump(300);
+        double scale = VisualTreeHelper.GetDpi(back).DpiScaleX;
+        int px = (int)Math.Round(12 * scale); // one stripe, in screen pixels
+        int sx = x + w / 2 - (x + w / 2 - x) % (2 * px) + px / 2, sy = y + h / 2;
+        lines.Add($"behind, two stripes: {Pixel(sx, sy)} | {Pixel(sx + px, sy)}");
         try
         {
-            foreach (var mode in new[] { "extended-none", "extended-none-round", "extended-none-after-solid", "extended-none" })
+            foreach (var mode in new[] { "backdrop-acrylic", "backdrop-acrylic-ncactive", "accent-acrylic-tint", "accent-acrylic-tint-no-extend", "accent-blur-tint-no-extend", "clear" })
             {
-                if (mode == "extended-none-after-solid")
-                {
-                    var solid = Make(Color.FromRgb(255, 0, 0), true);
-                    solid.Show(); Pump(400); solid.Close(); Pump(150);
-                }
-                var test = Make(Color.FromArgb(128, 255, 0, 0), true);
+                bool tint = mode.Contains("tint");
+                var test = Make(tint ? Brushes.Transparent : new SolidColorBrush(Color.FromArgb(128, 255, 0, 0)), true);
                 var hw = new WindowInteropHelper(test).Handle;
-                if (mode.StartsWith("extended"))
+                if (mode.EndsWith("ncactive"))
+                    HwndSource.FromHwnd(hw).AddHook((IntPtr h2, int msg, IntPtr wp, IntPtr lp, ref bool handled) =>
+                    {
+                        if (msg != 0x0086 /* WM_NCACTIVATE */) return IntPtr.Zero;
+                        handled = true;
+                        return DefWindowProc(h2, msg, (IntPtr)1, lp); // always draw as the active window
+                    });
+                HwndSource.FromHwnd(hw).CompositionTarget.BackgroundColor = Colors.Transparent;
+                if (!mode.EndsWith("no-extend"))
                 {
-                    HwndSource.FromHwnd(hw).CompositionTarget.BackgroundColor = Colors.Transparent;
                     var m = new MARGINS { l = -1, r = -1, t = -1, b = -1 };
                     DwmExtendFrameIntoClientArea(hw, ref m);
-                    int dark = 1;
-                    DwmSetWindowAttribute(hw, 20, ref dark, 4);
-                    if (mode == "extended-none-round") { int r = 2; DwmSetWindowAttribute(hw, 33, ref r, 4); }
-                    int type = mode.StartsWith("extended-none") ? 1 : mode switch { "extended-acrylic" => 3, "extended-mica" => 2, _ => 0 };
-                    if (type > 0) DwmSetWindowAttribute(hw, 38, ref type, 4);
                 }
+                int dark = 1;
+                DwmSetWindowAttribute(hw, 20, ref dark, 4);
+                int type = mode.StartsWith("backdrop-acrylic") ? 3 : 1;
+                DwmSetWindowAttribute(hw, 38, ref type, 4);
+                if (mode.StartsWith("accent-blur")) Accent(hw, 3, 0x800000FF);
+                if (mode.StartsWith("accent-acrylic")) Accent(hw, 4, 0x800000FF); // ABGR: red at half
                 test.Show();
-                Pump(500);
-                // A live preview of the blue window in the test window's left half.
-                Thumbnail? thumb = Thumbnail.Create(hw, bhw);
-                thumb?.Place(new Rect(10, 10, 100, 100), true);
-                Pump(300);
-                lines.Add($"{mode,-18} centre {Pixel(x + w * 3 / 4, y + h / 2)}   preview {Pixel(x + 60, y + 60)}");
-                thumb?.Dispose();
+                if (mode.EndsWith("ncactive")) SendMessage(hw, 0x0086, (IntPtr)1, IntPtr.Zero);
+                Pump(700);
+                lines.Add($"{mode,-28} {Pixel(sx, sy)} | {Pixel(sx + px, sy)}");
                 test.Close();
-                Pump(150);
+                Pump(200);
             }
-            lines.Add($"behind (green)     {Pixel(x + w * 3 / 4, y + h / 2)}");
         }
-        finally { green.Close(); blue.Close(); }
+        finally { back.Close(); }
         File.WriteAllLines(outPath, lines);
     }
 }
