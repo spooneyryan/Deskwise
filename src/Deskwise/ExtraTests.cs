@@ -224,8 +224,27 @@ static class ExtraTests
                 Check(((System.Windows.Media.SolidColorBrush)Switcher.SwitcherPanel.Bg).Color.A == 153 && ((System.Windows.Media.SolidColorBrush)Switcher.SwitcherPanel.CardBg).Color.A == 204,
                     "60% solid, clear: the background at 60%, cards at 80%");
                 Switcher.SwitcherTheme.Apply(new SwitcherAppearance { Opacity = 0.6 });
-                Check(((System.Windows.Media.SolidColorBrush)Switcher.SwitcherPanel.Bg).Color.A == 0 && ((System.Windows.Media.SolidColorBrush)Switcher.SwitcherPanel.CardBg).Color.A == 204,
-                    "60% solid, blurred: the window's background left to the tinted acrylic, cards at 80%");
+                Check(((System.Windows.Media.SolidColorBrush)Switcher.SwitcherPanel.Bg).Color.A == 153 && ((System.Windows.Media.SolidColorBrush)Switcher.SwitcherPanel.CardBg).Color.A == 204,
+                    "60% solid, blurred: the tint at 60% (over the blurred picture), cards at 80%");
+                Check(Switcher.SwitcherTheme.Compute(null).BlurAmount == 30 && new SwitcherAppearance { BlurAmount = 500 }.SafeBlurAmount == 60
+                      && new SwitcherAppearance { BlurAmount = 0 }.SafeBlurAmount == 2 && !new SwitcherAppearance { BlurAmount = 12 }.IsDefault
+                      && Switcher.SwitcherTheme.Key(new SwitcherAppearance { Opacity = 0.5, BlurAmount = 12 }) != Switcher.SwitcherTheme.Key(new SwitcherAppearance { Opacity = 0.5 }),
+                    "blur amount: 30 unless set, kept between 2 and 60, and a change rebuilds the switcher");
+                {
+                    // A sharp edge, white to black, blurred lightly and strongly: the strong blur spreads it further, and both keep the ends.
+                    int Spread(double sigma)
+                    {
+                        int w = 200, h = 3;
+                        var px = new byte[w * h * 4];
+                        for (int y = 0; y < h; y++) for (int i = 0; i < w / 2; i++) { int o = (y * w + i) * 4; px[o] = px[o + 1] = px[o + 2] = 255; }
+                        Switcher.Backdrop.Blur(px, w, h, sigma);
+                        int grey = 0;
+                        for (int i = 0; i < w; i++) { int v = px[(w + i) * 4 + 1]; if (v is > 12 and < 243) grey++; }
+                        return px[(w + 0) * 4 + 1] == 255 && px[(w + w - 1) * 4 + 1] == 0 ? grey : -1;
+                    }
+                    int soft = Spread(2), strong = Spread(10);
+                    Check(soft > 2 && strong > soft * 3, $"the blur spreads a sharp edge over {soft} pixels at 2, {strong} at 10");
+                }
                 Switcher.SwitcherTheme.Apply(null);
                 Check(Switcher.SwitcherTheme.Key(null) == Switcher.SwitcherTheme.Key(new SwitcherAppearance()) && Switcher.SwitcherTheme.Key(null) != Switcher.SwitcherTheme.Key(new SwitcherAppearance { Opacity = 0.9 }),
                     "the switcher is rebuilt only when the look really changes");
@@ -254,7 +273,8 @@ static class ExtraTests
                 Check(Pixel() == "0,200,0", $"the green window shows: {Pixel()}");
                 try
                 {
-                    foreach (var (op, blur) in new[] { (1.0, false), (0.5, false), (0.5, true) })
+                    // Blurred is the panel's own picture, not the window's style: --test-see-through checks it on the real switcher.
+                    foreach (var (op, blur) in new[] { (1.0, false), (0.5, false) })
                     {
                         var pal = Switcher.SwitcherTheme.Apply(new SwitcherAppearance { Background = "#FF0000", Opacity = op, Blur = blur });
                         var test = Make(Switcher.SwitcherPanel.Bg, true);

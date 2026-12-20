@@ -190,7 +190,7 @@ isn't moved. New tabs open inside an existing browser window, so they go whereve
 | `showOn` | where it opens (with `"each"`, the one you type into): `"cursor"`, `"active"` (monitor of the window you're in), `"primary"` or a monitor number |
 | `monitorSections` | with `"one"`, split the windows into a section per monitor, each under a divider |
 | `largeIcons` | the app's icon, three times as big, in the corner of each live preview |
-| `appearance` | `theme` (`"dark"`, `"light"`, `"black"`, `"auto"`), `accent` (a colour or `"windows"`), `background`, `cards`, `text` (`"#RRGGBB"` or a name; left out, the theme's), `opacity` (0.3 to 1), `blur`, `corners` (0 to 16) |
+| `appearance` | `theme` (`"dark"`, `"light"`, `"black"`, `"auto"`), `accent` (a colour or `"windows"`), `background`, `cards`, `text` (`"#RRGGBB"` or a name; left out, the theme's), `opacity` (0.3 to 1), `blur`, `blurAmount` (2 to 60, default 30), `corners` (0 to 16) |
 | `groups` | by group name (any case): `scale` (1 is normal, 0.3 to 2) `style`, `"previews"` or `"text"` (icon and title only), and `show`: how many of its most recent windows to show before a *Show all* button (leave out for all) |
 
 **Monitor names.** Under *Names* on the Monitors page, give a monitor a name such as Main or Touch;
@@ -201,12 +201,15 @@ can be used in place of its number (`"monitor": "Touch"`). Names are kept by Win
 be a number or a word that already picks a monitor (primary, secondary, mouse…).
 
 **Appearance.** Under *Appearance* on the Switcher page: a theme (dark, light, black, or following Windows),
-the accent, background, card and text colours, how see-through the switcher is, whether what's behind is blurred,
-and how round the corners are, with a small likeness of the switcher that changes as you pick. In the config
+the accent, background, card and text colours, how see-through the switcher is, whether what's behind is blurred
+and how strongly, and how round the corners are, with a small likeness of the switcher that changes as you pick. In the config
 file it is `switcher.appearance`, e.g. `{ "theme": "light", "accent": "windows", "opacity": 0.8, "corners": 14 }`.
-See-through uses Windows 11's own frame over the whole switcher, so live previews keep working. Frosted uses
-the acrylic blur that works whether or not the switcher has the focus (Windows 11's newer backdrop goes flat
-grey without it, and the switcher often hasn't it), tinted with the background colour. The cards stay more solid than the background so they stay readable. A new look takes effect the
+See-through uses Windows 11's own frame over the whole switcher, so live previews keep working. Frosted is
+drawn by Deskwise: Windows' own blur has one strength (and its newer backdrop goes flat grey whenever the
+switcher hasn't the focus), so as the switcher opens Deskwise reads the band of the screen it will cover,
+shrinks and blurs it by the blur amount (how far the blur reaches, in pixels; 30 is about Windows' own), and
+lays it under the background colour. Reading the screen runs while the switcher builds its cards, so it opens
+no slower. The picture is still: something moving behind the switcher stays as it was when it opened. The cards stay more solid than the background so they stay readable. A new look takes effect the
 next time the switcher opens; Deskwise rebuilds it, unseen, after each save.
 
 **Desktop shortcuts.** On the *Desktops* page, pick the keys that, held with a number from 1 to 9, switch to
@@ -274,7 +277,8 @@ sessions, media sessions and window app IDs. `--test-mute App` mutes a silent ap
 `--probe-backdrop out.txt` shows test windows for a few seconds and reads the screen to see which ways of
 making a window see-through work on this PC.
 `--test-see-through out.txt` opens the real switcher, red and half solid, over a green window, and reads
-the screen: solid, clear and frosted, on a first and a second open.
+the screen: solid, clear and frosted, on a first and a second open; then over sharp stripes, that a light blur
+keeps them, lined up with the screen, and a strong one smooths them, and how long opening and taking the picture take.
 `--test-extras out.txt` checks the appearance (including a see-through window on screen), desktop shortcut keys (no desktop is switched), sizing and placing a window,
 putting windows back, and link rules; it shows a small window of its own for a few seconds.
 `--test-alt-tab out.txt` sends Alt+Tab and Ctrl+Win+arrow presses through the keyboard hook (claimed, so nothing

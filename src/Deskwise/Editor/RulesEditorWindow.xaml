@@ -399,7 +399,7 @@
                         <TextBlock Style="{StaticResource Info}" Margin="8,0,0,5" VerticalAlignment="Bottom">
                             <TextBlock.ToolTip>
                                 <ToolTip MaxWidth="460">
-                                    <TextBlock TextWrapping="Wrap" Text="Colours, how see-through the switcher is, and how round its corners are. Pick a theme, then change any colour; an empty colour field uses the theme's. The look takes effect the next time the switcher opens after you save. See-through and blur need Windows 11; live previews keep working with both." />
+                                    <TextBlock TextWrapping="Wrap" Text="Colours, how see-through the switcher is, and how round its corners are. Pick a theme, then change any colour; an empty colour field uses the theme's. The look takes effect the next time the switcher opens after you save. See-through and blur need Windows 11; live previews keep working with both. The blur is a still picture of what's behind, taken as the switcher opens." />
                                 </ToolTip>
                             </TextBlock.ToolTip>
                         </TextBlock>
@@ -412,6 +412,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
@@ -472,8 +473,15 @@
                         </StackPanel>
                         <CheckBox Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,3" IsChecked="{Binding LookBlur}" IsEnabled="{Binding SeeThroughOn}"
                                   Content="Blur what's behind (frosted glass)" />
-                        <TextBlock Grid.Row="8" Text="Corners" Style="{StaticResource FieldLabel}" />
-                        <ComboBox Grid.Row="8" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,3" ItemsSource="{Binding CornerOptions}"
+                        <TextBlock Grid.Row="8" Text="Blur amount" Style="{StaticResource FieldLabel}" IsEnabled="{Binding BlurAmountOn}" />
+                        <StackPanel Grid.Row="8" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,6" IsEnabled="{Binding BlurAmountOn}">
+                            <Slider Width="260" Minimum="2" Maximum="60" TickFrequency="2" IsSnapToTickEnabled="True"
+                                    Value="{Binding LookBlurAmount}" VerticalAlignment="Center"
+                                    ToolTip="How far the blur reaches, in pixels. 30 is about as strong as Windows' own frosted glass." />
+                            <TextBlock Text="{Binding BlurAmountText}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Grid.Row="9" Text="Corners" Style="{StaticResource FieldLabel}" />
+                        <ComboBox Grid.Row="9" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,3" ItemsSource="{Binding CornerOptions}"
                                   DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding LookCorners}" />
                     </Grid>
                     <!-- A small likeness of the switcher, in the chosen colours. -->

@@ -357,15 +357,18 @@ public sealed class SwitcherAppearance
     public double Opacity { get; set; } = 1;
     /// <summary>When see-through, blur what's behind (frosted glass) instead of showing it clearly.</summary>
     public bool Blur { get; set; } = true;
+    /// <summary>How strong the blur is: how far it reaches, in pixels (2 to 60; 30 is about as strong as Windows' own).</summary>
+    public double BlurAmount { get; set; } = 30;
     /// <summary>How round the corners of the switcher and its cards are: 0 (square) to 16.</summary>
     public double Corners { get; set; } = 8;
 
     [JsonIgnore] public double SafeOpacity => double.IsFinite(Opacity) ? Math.Clamp(Opacity, 0.3, 1) : 1;
+    [JsonIgnore] public double SafeBlurAmount => double.IsFinite(BlurAmount) ? Math.Clamp(BlurAmount, 2, 60) : 30;
     [JsonIgnore] public double SafeCorners => double.IsFinite(Corners) ? Math.Clamp(Corners, 0, 16) : 8;
     [JsonIgnore] public bool IsDefault =>
         (Theme is null || Theme.Equals("dark", StringComparison.OrdinalIgnoreCase)) && string.IsNullOrWhiteSpace(Accent)
         && string.IsNullOrWhiteSpace(Background) && string.IsNullOrWhiteSpace(Cards) && string.IsNullOrWhiteSpace(Text)
-        && SafeOpacity >= 0.999 && Blur && Math.Abs(SafeCorners - 8) < 0.01;
+        && SafeOpacity >= 0.999 && Blur && Math.Abs(SafeBlurAmount - 30) < 0.01 && Math.Abs(SafeCorners - 8) < 0.01;
 }
 
 /// <summary>How one switcher group looks.</summary>

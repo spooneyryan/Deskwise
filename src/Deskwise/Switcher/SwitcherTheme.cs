@@ -9,7 +9,7 @@ namespace Deskwise.Switcher;
 /// <summary>Every colour the switcher uses, worked out from a few chosen ones.</summary>
 public sealed record SwitcherPalette(
     Color Background, Color Card, Color CardHover, Color Preview, Color Accent, Color Dim, Color Text,
-    Color ChipCurrent, Color Rule, Color KeyTarget, bool Light, double SeeThrough, bool Blur, double Corners);
+    Color ChipCurrent, Color Rule, Color KeyTarget, bool Light, double SeeThrough, bool Blur, double BlurAmount, double Corners);
 
 /// <summary>Turns the config's "appearance" into the switcher's colours, corners and see-through window.</summary>
 public static class SwitcherTheme
@@ -86,7 +86,7 @@ public static class SwitcherTheme
             Background: bg, Card: card, CardHover: Mix(card, text, light ? 0.05 : 0.07),
             Preview: Mix(bg, Colors.Black, light ? 0.07 : 0.3), Accent: accent, Dim: Mix(text, bg, 0.4), Text: text,
             ChipCurrent: Mix(accent, bg, light ? 0.6 : 0.45), Rule: Mix(card, text, light ? 0.15 : 0.08), KeyTarget: Mix(accent, bg, light ? 0.65 : 0.55),
-            Light: light, SeeThrough: a?.SafeOpacity ?? 1, Blur: a?.Blur ?? true, Corners: a?.SafeCorners ?? 8);
+            Light: light, SeeThrough: a?.SafeOpacity ?? 1, Blur: a?.Blur ?? true, BlurAmount: a?.SafeBlurAmount ?? Backdrop.Usual, Corners: a?.SafeCorners ?? 8);
     }
 
     static Brush Solid(Color c, double alpha = 1)
@@ -101,8 +101,8 @@ public static class SwitcherTheme
     {
         var p = Compute(a);
         double cards = p.SeeThrough + (1 - p.SeeThrough) * 0.5; // cards stay more solid than the window, to stay readable
-        // Blurred, Windows draws the background (tinted acrylic, see StyleWindow), so the window's own stays clear.
-        SwitcherPanel.Bg = Frosted(p) ? Solid(p.Background, 0) : Solid(p.Background, p.SeeThrough);
+        // Blurred, this tint lies over the switcher's blurred picture of the screen (see Backdrop); clear, over the screen itself.
+        SwitcherPanel.Bg = Solid(p.Background, p.SeeThrough);
         SwitcherPanel.CardBg = SwitcherPanel.ChipBg = Solid(p.Card, cards);
         SwitcherPanel.CardHover = Solid(p.CardHover, cards);
         SwitcherPanel.PreviewBg = Solid(p.Preview, cards);
@@ -120,33 +120,8 @@ public static class SwitcherTheme
     /// <summary>Changes when the switcher's windows must be built again for the look to take.</summary>
     public static string Key(SwitcherAppearance? a) => Compute(a) is var p ? $"{p}" : "";
 
-    /// <summary>See-through and blurred: the background is Windows' acrylic, tinted with the background colour.</summary>
+    /// <summary>See-through and blurred: the switcher draws a blurred picture of what's behind (see <see cref="Backdrop"/>).</summary>
     public static bool Frosted(SwitcherPalette p) => p.SeeThrough < 0.999 && p.Blur;
-
-    [StructLayout(LayoutKind.Sequential)] struct AccentPolicy { public int State, Flags; public uint Gradient; public int Animation; }
-    [StructLayout(LayoutKind.Sequential)] struct CompositionData { public int Attribute; public IntPtr Data; public int Size; }
-    [DllImport("user32.dll")] static extern bool SetWindowCompositionAttribute(IntPtr hwnd, ref CompositionData data);
-    const int WCA_ACCENT_POLICY = 19, ACCENT_ENABLE_ACRYLICBLURBEHIND = 4;
-
-    /// <summary>
-    /// Acrylic behind the whole window, tinted <paramref name="tint"/> at <paramref name="alpha"/>. Unlike the
-    /// system backdrop (DWMWA_SYSTEMBACKDROP_TYPE), which turns flat grey whenever the window hasn't the focus,
-    /// this blurs whether or not it has, which the switcher's windows often haven't.
-    /// </summary>
-    internal static void Acrylic(IntPtr hwnd, Color tint, double alpha)
-    {
-        uint a = (uint)Math.Round(Math.Clamp(alpha, 0, 1) * 255);
-        var policy = new AccentPolicy { State = ACCENT_ENABLE_ACRYLICBLURBEHIND, Flags = 2, Gradient = a << 24 | (uint)tint.B << 16 | (uint)tint.G << 8 | tint.R };
-        int size = Marshal.SizeOf<AccentPolicy>();
-        var ptr = Marshal.AllocHGlobal(size);
-        try
-        {
-            Marshal.StructureToPtr(policy, ptr, false);
-            var data = new CompositionData { Attribute = WCA_ACCENT_POLICY, Data = ptr, Size = size };
-            SetWindowCompositionAttribute(hwnd, ref data);
-        }
-        finally { Marshal.FreeHGlobal(ptr); }
-    }
 
     [StructLayout(LayoutKind.Sequential)] struct MARGINS { public int l, r, t, b; }
     [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS m);
@@ -155,7 +130,7 @@ public static class SwitcherTheme
 
     /// <summary>
     /// Dark or light frame, square or round corners, and, when see-through, lets what's behind show (DWM's frame
-    /// over the whole window), frosted with acrylic when blurred. Live previews keep working either way.
+    /// over the whole window). Blurred, the panel covers that with its own blurred picture. Live previews keep working either way.
     /// </summary>
     public static void StyleWindow(IntPtr hwnd, SwitcherPalette p)
     {
@@ -168,6 +143,5 @@ public static class SwitcherTheme
         DwmExtendFrameIntoClientArea(hwnd, ref all);
         int none = 1; // no system backdrop: it would go flat grey without the focus
         DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref none, sizeof(int));
-        if (Frosted(p)) Acrylic(hwnd, p.Background, p.SeeThrough);
     }
 }

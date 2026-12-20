@@ -503,7 +503,7 @@ public sealed class EditorViewModel : Observable
     // ---------- Appearance ----------
 
     string _lookTheme = "dark", _lookAccent = "", _lookBackground = "", _lookCards = "", _lookText = "", _lookCorners = "8";
-    double _lookSeeThrough = 100;
+    double _lookSeeThrough = 100, _lookBlurAmount = 30;
     bool _lookBlur = true;
     public IReadOnlyList<Option> ThemeOptions { get; } = Deskwise.Switcher.SwitcherTheme.Themes.Select(t => new Option(t.Label, t.Value)).ToList();
     public ObservableCollection<Option> CornerOptions { get; } = new(
@@ -517,6 +517,8 @@ public sealed class EditorViewModel : Observable
     /// <summary>How solid the background is, in percent (30 to 100).</summary>
     public double LookSeeThrough { get => _lookSeeThrough; set { if (Set(ref _lookSeeThrough, Math.Round(Math.Clamp(value, 30, 100)))) LookChanged(); } }
     public bool LookBlur { get => _lookBlur; set { if (Set(ref _lookBlur, value)) LookChanged(); } }
+    /// <summary>How far the blur reaches, in pixels (2 to 60).</summary>
+    public double LookBlurAmount { get => _lookBlurAmount; set { if (Set(ref _lookBlurAmount, Math.Round(Math.Clamp(value, 2, 60)))) LookChanged(); } }
     public string LookCorners { get => _lookCorners; set { if (value is not null && Set(ref _lookCorners, value)) LookChanged(); } }
 
     public SwitcherAppearance? ToAppearance()
@@ -527,7 +529,7 @@ public sealed class EditorViewModel : Observable
         {
             Theme = LookTheme == "dark" ? null : LookTheme,
             Accent = Colour(LookAccent), Background = Colour(LookBackground), Cards = Colour(LookCards), Text = Colour(LookText),
-            Opacity = LookSeeThrough / 100, Blur = LookBlur,
+            Opacity = LookSeeThrough / 100, Blur = LookBlur, BlurAmount = LookBlurAmount,
             Corners = double.TryParse(LookCorners, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var r) ? r : 8,
         };
         return a.IsDefault ? null : a;
@@ -543,11 +545,12 @@ public sealed class EditorViewModel : Observable
         _lookText = a?.Text?.Trim() ?? "";
         _lookSeeThrough = Math.Round((a?.SafeOpacity ?? 1) * 100);
         _lookBlur = a?.Blur ?? true;
+        _lookBlurAmount = Math.Round(a?.SafeBlurAmount ?? 30);
         string corners = GroupLookRow.Format(a?.SafeCorners ?? 8);
         if (!CornerOptions.Any(o => o.Value == corners)) CornerOptions.Add(new Option($"{corners} (from the config file)", corners));
         _lookCorners = corners;
         foreach (var p in new[] { nameof(LookTheme), nameof(LookAccent), nameof(LookBackground), nameof(LookCards), nameof(LookText),
-                                   nameof(LookSeeThrough), nameof(LookBlur), nameof(LookCorners) }) Raise(p);
+                                   nameof(LookSeeThrough), nameof(LookBlur), nameof(LookBlurAmount), nameof(LookCorners) }) Raise(p);
         LookChanged();
     }
 
@@ -581,12 +584,14 @@ public sealed class EditorViewModel : Observable
     public System.Windows.CornerRadius PreviewChipCorners => new(LookPalette.Corners * 0.75);
     public string SeeThroughText => LookSeeThrough >= 100 ? "Solid" : $"{LookSeeThrough:0}% solid";
     public bool SeeThroughOn => LookSeeThrough < 100;
+    public bool BlurAmountOn => SeeThroughOn && LookBlur;
+    public string BlurAmountText => LookBlurAmount switch { <= 8 => $"{LookBlurAmount:0} · light", >= 45 => $"{LookBlurAmount:0} · strong", _ => $"{LookBlurAmount:0}" };
 
     void LookChanged()
     {
         foreach (var p in new[] { nameof(LookError), nameof(AccentSwatch), nameof(BackgroundSwatch), nameof(CardsSwatch), nameof(TextSwatch),
                                    nameof(PreviewBackground), nameof(PreviewCard), nameof(PreviewInner), nameof(PreviewDim), nameof(PreviewChip),
-                                   nameof(PreviewCorners), nameof(PreviewInnerCorners), nameof(PreviewChipCorners), nameof(SeeThroughText), nameof(SeeThroughOn) })
+                                   nameof(PreviewCorners), nameof(PreviewInnerCorners), nameof(PreviewChipCorners), nameof(SeeThroughText), nameof(SeeThroughOn), nameof(BlurAmountOn), nameof(BlurAmountText) })
             Raise(p);
     }
 

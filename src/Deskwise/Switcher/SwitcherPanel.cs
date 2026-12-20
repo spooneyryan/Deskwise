@@ -43,6 +43,10 @@ sealed class SwitcherPanel : Window
     IntPtr _hwnd;
     bool _settingText;
     readonly DockPanel _header = new() { Margin = new Thickness(0, 0, 0, 8) };
+    /// <summary>Holds everything; when blurred, it carries the background colour over the blurred picture.</summary>
+    readonly Border _tint = new();
+    Backdrop.Shot? _shot;
+    ImageBrush? _backdrop;
     /// <summary>The quick view: no search or desktops, one size of card, as wide as its cards.</summary>
     bool _quick;
     double _quickWidth = 420;
@@ -114,7 +118,8 @@ sealed class SwitcherPanel : Window
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
         root.Children.Add(_scroller);
-        Content = root;
+        _tint.Child = root;
+        Content = _tint;
 
         SourceInitialized += (_, _) =>
         {
@@ -124,8 +129,62 @@ sealed class SwitcherPanel : Window
         Activated += (_, _) => FocusSearch();
         Deactivated += (_, _) => _owner.OnPanelDeactivated();
         PreviewKeyDown += (_, e) => _owner.OnKey(e, this);
-        SizeChanged += (_, _) => PlaceThumbnails();
+        SizeChanged += (_, _) => { PlaceThumbnails(); FitBackdrop(); };
+        LocationChanged += (_, _) => FitBackdrop();
     }
+
+    // ---------- Frosted glass ----------
+
+    Task<Backdrop.Shot?>? _pending;
+
+    /// <summary>
+    /// Blurred see-through: starts taking the blurred picture of what's behind, as the switcher opens and while it
+    /// builds its cards, so reading the screen (some tens of milliseconds) doesn't hold it up. The panel isn't on
+    /// the screen yet. Only the band it can be in: as wide as it can be, centered, with room round it for the blur.
+    /// </summary>
+    public void StartBackdrop()
+    {
+        _pending = null;
+        if (OffScreen || !SwitcherTheme.Frosted(Palette)) return;
+        double scale = GetDpiForMonitor(Monitor.Handle, 0, out uint dpi, out _) == 0 && dpi > 0 ? dpi / 96.0 : 1;
+        double radius = Palette.BlurAmount * scale;
+        var m = Monitor.Bounds;
+        var work = Monitor.WorkArea;
+        int half = (int)Math.Ceiling(Math.Min(1560 * scale, work.Width * 0.85) / 2 + radius * 2) + 4;
+        int mid = work.Left + work.Width / 2;
+        var band = new RECT(Math.Max(m.Left, mid - half), m.Top, Math.Min(m.Right, mid + half), m.Bottom);
+        _pending = Task.Run(() => { try { return Backdrop.Take(band, radius); } catch (Exception) { return null; } });
+    }
+
+    /// <summary>Lays the blurred picture under the panel, the tint over it; without one the panel stays clear see-through.</summary>
+    void UseBackdrop()
+    {
+        _shot = null;
+        if (_pending is { } pending)
+        {
+            try { _shot = pending.Wait(1000) ? pending.Result : null; } catch (Exception) { }
+            _pending = null;
+        }
+        if (_shot is null) { _backdrop = null; Background = Bg; _tint.Background = null; return; }
+        _backdrop = new ImageBrush(_shot.Image) { ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill };
+        RenderOptions.SetBitmapScalingMode(_backdrop, BitmapScalingMode.Linear);
+        Background = _backdrop;
+        _tint.Background = Bg;
+        FitBackdrop();
+    }
+
+    /// <summary>Shows the part of the picture that lies under the panel, wherever it has moved to.</summary>
+    void FitBackdrop()
+    {
+        if (_backdrop is null || _shot is null || _hwnd == IntPtr.Zero) return;
+        Native.GetWindowRect(_hwnd, out var r);
+        var area = _shot.Area;
+        double sx = _shot.Image.PixelWidth / (double)area.Width, sy = _shot.Image.PixelHeight / (double)area.Height;
+        _backdrop.Viewbox = new Rect((r.Left - area.Left) * sx, (r.Top - area.Top) * sy, Math.Max(1, r.Width * sx), Math.Max(1, r.Height * sy));
+    }
+
+    /// <summary>For the self-checks: the blurred picture under the panel, if it has one.</summary>
+    internal Backdrop.Shot? BackdropShot => _shot;
 
     public void FocusSearch()
     {
@@ -530,6 +589,7 @@ sealed class SwitcherPanel : Window
     // ---------- Placement ----------
 
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
+    [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
 
     /// <summary>Shows the panel on its monitor: centered, a third of the way down, sized to the monitor.</summary>
     /// <param name="reveal">False to build and draw it without showing it or taking focus (the start-up warm-up).</param>
@@ -558,6 +618,7 @@ sealed class SwitcherPanel : Window
         _scroller.MaxHeight = work.Height / scale * 0.85 - 100;
         UpdateLayout();
         Recenter();
+        if (reveal) UseBackdrop();
         if (reveal) RunLater(() => { if (!_owner.Warming) SetCloak(false); }); // once it has drawn
     }
 

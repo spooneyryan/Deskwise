@@ -194,6 +194,7 @@ public sealed partial class WindowSwitcher
         if (Quick && settings.QuickActiveMonitor) home = Monitors.ForWindow(Native.GetForegroundWindow(), _monitors) ?? home;
         SetUpPanels(settings.OnEachMonitor && !Quick ? _monitors : [home], home);
         _sections = !Quick && !settings.OnEachMonitor && settings.MonitorSections && _monitors.Count > 1;
+        if (!warm) foreach (var p in _panels) p.StartBackdrop(); // frosted glass: read the screen while the cards are built
 
         LoadEntries();
         _filter = "";
