@@ -37,7 +37,7 @@ Build with .NET 10 (`dotnet build Deskwise.sln`), or open `Deskwise.sln` in Visu
 ## Running
 
 Start `src/Deskwise/bin/Debug/net10.0-windows/Deskwise.exe` (from the project folder, or give its full path). It sits in the tray; left-click opens the switcher,
-right-click has *Settings…*, *Pause rules*, *Recent activity* and *Start with Windows*.
+right-click has *Settings…*, *Pause rules*, *Recent activity*, *Start with Windows* and *Remove Deskwise from this PC…*.
 
 **Settings window.** *Settings…* in the tray menu (or `Deskwise.exe --edit`) opens a window with a page list on the left: *Rules* (the rule list and editor), *Switcher* (shortcut, previews, how groups look), *Desktops*, *Monitors* (sticky monitors, new windows, touchscreens) and *Advanced*. One Save at the bottom covers every page. On the Rules page you build rules:
 - Fill a rule in from an open window.
@@ -114,6 +114,22 @@ The rules live in `%APPDATA%\Deskwise\config.json`, which is created with disabl
 edit the file by hand; saved changes are picked up automatically. Saving from the editor rewrites the file without
 your comments, and the previous version is kept as `config.json.bak`. A log is written next to it (`deskwise.log`).
 Use `--config <path>` to run with another file.
+
+## Removing Deskwise
+
+There is no installer: Deskwise is the one exe, and it can live in any folder. Start with Windows and the link
+setup remember that folder, so move the exe before turning them on, not after.
+
+To remove it, choose *Remove Deskwise from this PC…* in the tray menu. It turns off Start with Windows, takes
+Deskwise out of the apps that can open links, asks whether to delete your rules and settings, quits, and shows
+Deskwise.exe in Explorer for you to delete. It doesn't undo Windows settings you changed through Deskwise, such as
+which display a touchscreen goes to. If Deskwise was your app for links, Windows asks which browser to use the
+next time you click one.
+
+When Deskwise isn't running, `Deskwise.exe --uninstall` does the same. `--uninstall --quiet` asks nothing and
+keeps the settings, and with `--delete-settings` it deletes them too. Only `config.json`, `config.json.bak` and
+`deskwise.log` are deleted, then the folder if it's left empty. The exit code is 0 when everything was removed, 1
+when something wasn't, and 2 when Deskwise is running.
 
 ## Config
 

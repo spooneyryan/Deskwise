@@ -18,8 +18,10 @@ namespace Deskwise;
 public partial class App : Application, ISwitcherHost
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string SingleInstanceName = @"Local\Deskwise.SingleInstance";
 
     Mutex? _single;
+    bool _settingsDeleted; // after "Remove Deskwise from this PC…" deleted them: write no more log lines
     VirtualDesktopService _vd = null!;
     RuleEngine _engine = null!;
     KeyboardHook _hook = null!;
@@ -68,7 +70,24 @@ public partial class App : Application, ISwitcherHost
         if (renderSwitcherTo is not null) { DevTools.RenderSwitcher(_configPath, renderSwitcherTo); Shutdown(); return; }
         if (testAltTabTo is not null) { DevTools.TestAltTab(testAltTabTo); Shutdown(); return; }
 
-        _single = new Mutex(true, @"Local\Deskwise.SingleInstance", out bool first);
+        // The tray menu's "Remove Deskwise from this PC…", for when Deskwise isn't running. --quiet asks nothing and
+        // keeps the settings unless --delete-settings is given too; the exit code says whether it all went.
+        if (e.Args.Contains("--uninstall"))
+        {
+            bool quiet = e.Args.Contains("--quiet");
+            if (Mutex.TryOpenExisting(SingleInstanceName, out var running))
+            {
+                running.Dispose();
+                if (!quiet) MessageBox.Show("Deskwise is running. Use Remove Deskwise from this PC… in its tray menu instead.", "Remove Deskwise");
+                Shutdown(2);
+                return;
+            }
+            if (quiet) Shutdown(Removal.Remove(_configPath, e.Args.Contains("--delete-settings")).Count == 0 ? 0 : 1);
+            else Shutdown(Removal.AskAndRemove(_configPath, () => { }) ? 0 : 1);
+            return;
+        }
+
+        _single = new Mutex(true, SingleInstanceName, out bool first);
         if (!first) { Shutdown(); return; }
 
         RuleConfig config;
@@ -328,6 +347,7 @@ public partial class App : Application, ISwitcherHost
         var startup = new Forms.ToolStripMenuItem("Start with Windows") { Checked = IsStartupEnabled() };
         startup.Click += (_, _) => { SetStartup(!startup.Checked); startup.Checked = IsStartupEnabled(); };
         menu.Items.Add(startup);
+        menu.Items.Add("Remove Deskwise from this PC…", null, (_, _) => RemoveFromPc());
         menu.Items.Add("Exit", null, (_, _) => Shutdown());
 
         _tray = new Forms.NotifyIcon
@@ -364,7 +384,7 @@ public partial class App : Application, ISwitcherHost
         _recent.Add(entry);
         if (_recent.Count > 15) _recent.RemoveAt(0);
         Debug.WriteLine(line);
-        try
+        if (!_settingsDeleted) try
         {
             var log = Path.Combine(Path.GetDirectoryName(_configPath)!, "deskwise.log");
             if (File.Exists(log) && new FileInfo(log).Length > 1_000_000) File.Delete(log);
@@ -379,6 +399,20 @@ public partial class App : Application, ISwitcherHost
     {
         if (_tray is null) return;
         _tray.ShowBalloonTip(4000, "Deskwise", text.Length > 250 ? text[..247] + "…" : text, icon);
+    }
+
+    /// <summary>Undoes what Deskwise set up in Windows, after asking, and quits.</summary>
+    void RemoveFromPc()
+    {
+        bool removed = Removal.AskAndRemove(_configPath, () =>
+        {
+            // Stop anything that would write the settings folder back: the config watcher's reload and the log.
+            _watcher?.Dispose();
+            _watcher = null;
+            _reloadTimer.Stop();
+            _settingsDeleted = true;
+        });
+        if (removed) Shutdown();
     }
 
     static string ExePath => Environment.ProcessPath!;
