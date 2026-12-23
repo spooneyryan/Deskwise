@@ -25,7 +25,7 @@ public sealed class RuleConfig
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, string>? MonitorNames { get; set; }
 
-    /// <summary>Apply rules to windows that are already open when Deskwise starts or the config is reloaded.</summary>
+    /// <summary>Apply rules to windows that are already open when Deskwise starts. A rule that changes is always applied to them.</summary>
     public bool ApplyOnStartup { get; set; } = true;
 
     /// <summary>If a rule names desktop 5 and only 4 exist, create the missing ones.</summary>

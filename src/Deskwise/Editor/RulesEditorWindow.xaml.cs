@@ -85,6 +85,7 @@ public partial class RulesEditorWindow : Window
     void UpdatePanels()
     {
         static Visibility Show(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
+        ClearRuleNote();
         string page = _vm.Page;
         PageRules.Visibility = Show(page == "rules");
         PageSwitcher.Visibility = Show(page == "switcher");

@@ -32,6 +32,7 @@ public partial class App : Application, ISwitcherHost
     bool _moveFollows;
     FileSystemWatcher? _watcher;
     DispatcherTimer _reloadTimer = null!;
+    int _reloadRetries;
     string _configPath = ConfigStore.DefaultPath;
     readonly List<string> _recent = new();
     RulesEditorWindow? _editor;
@@ -50,6 +51,7 @@ public partial class App : Application, ISwitcherHost
             if (e.Args[i] == "--render-switcher") renderSwitcherTo = Path.GetFullPath(e.Args[i + 1]);
             if (e.Args[i] == "--test-alt-tab") testAltTabTo = Path.GetFullPath(e.Args[i + 1]);
             if (e.Args[i] == "--render-media") { DevTools.RenderMedia(_configPath, Path.GetFullPath(e.Args[i + 1])); Shutdown(); return; }
+            if (e.Args[i] == "--render-tray") { DevTools.RenderTrayMenu(BuildTrayMenu(), Path.GetFullPath(e.Args[i + 1])); Shutdown(); return; }
             if (e.Args[i] == "--test-touch") { DevTools.TestTouch(Path.GetFullPath(e.Args[i + 1])); Shutdown(); return; }
             if (e.Args[i] == "--render-looks") { DevTools.RenderLooks(_configPath, Path.GetFullPath(e.Args[i + 1])); Shutdown(); return; }
             if (e.Args[i] == "--test-new-windows") { DevTools.TestNewWindows(_configPath, Path.GetFullPath(e.Args[i + 1])); Shutdown(); return; }
@@ -78,7 +80,7 @@ public partial class App : Application, ISwitcherHost
             if (Mutex.TryOpenExisting(SingleInstanceName, out var running))
             {
                 running.Dispose();
-                if (!quiet) MessageBox.Show("Deskwise is running. Use Remove Deskwise from this PC… in its tray menu instead.", "Remove Deskwise");
+                if (!quiet) MessageBox.Show("Deskwise is running. Use Remove Deskwise from this PC… instead, under Utilities in its tray menu.", "Remove Deskwise");
                 Shutdown(2);
                 return;
             }
@@ -248,17 +250,20 @@ public partial class App : Application, ISwitcherHost
         _watcher.Changed += Changed;
         _watcher.Created += Changed;
         _watcher.Renamed += (s, a) => Changed(s, a);
+        // Windows dropped some change notices; one may have been ours.
+        _watcher.Error += (_, _) => Dispatcher.BeginInvoke(() => { _reloadTimer.Stop(); _reloadTimer.Start(); });
     }
 
     /// <param name="fromEditor">The editor just saved; it reports success itself, so no balloon.</param>
     /// <param name="quiet">No balloon (the change came from the switcher, which shows its own result).</param>
-    void Reload(bool fromEditor = false, bool force = false, bool quiet = false)
+    void Reload(bool fromEditor = false, bool quiet = false)
     {
         try
         {
             var text = File.ReadAllText(_configPath);
-            if (!force && text == _loadedText) return; // e.g. the watcher seeing the editor's own save
+            if (text == _loadedText) { _reloadRetries = 0; return; } // e.g. the watcher seeing the editor's own save
             var config = ConfigStore.Load(_configPath);
+            _reloadRetries = 0;
             _loadedText = text;
             _engine.UpdateConfig(config);
             ApplySwitcherSettings(config);
@@ -267,8 +272,16 @@ public partial class App : Application, ISwitcherHost
             Dispatcher.BeginInvoke(() => _switcher.WarmUp(), DispatcherPriority.ApplicationIdle);
             if (!fromEditor && !quiet) Notify($"Config reloaded: {config.Rules.Count(r => !r.Disabled)} active rules.", Forms.ToolTipIcon.Info);
         }
+        catch (IOException) when (_reloadRetries < 5)
+        {
+            // Another program is still writing the file, or is swapping in a new one.
+            _reloadRetries++;
+            _reloadTimer.Stop();
+            _reloadTimer.Start();
+        }
         catch (Exception ex)
         {
+            _reloadRetries = 0;
             Notify($"Config not loaded, keeping the previous one:\n{ex.Message}", Forms.ToolTipIcon.Error);
         }
     }
@@ -306,6 +319,8 @@ public partial class App : Application, ISwitcherHost
         _editor?.ShowRuleFor(window, scope, appName);
     }
 
+    void ISwitcherHost.OpenSettings() => OpenEditor();
+
     void ISwitcherHost.Notify(string message, bool warning) =>
         Notify(message, warning ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.Info);
 
@@ -323,14 +338,11 @@ public partial class App : Application, ISwitcherHost
 
     // ---------- Tray ----------
 
-    void CreateTray()
+    Forms.ContextMenuStrip BuildTrayMenu()
     {
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Open switcher", null, (_, _) => _switcher.Toggle(SwitcherView.Full, false));
         menu.Items.Add("Settings…", null, (_, _) => OpenEditor());
-        menu.Items.Add("Open config file", null, (_, _) => Process.Start(new ProcessStartInfo(_configPath) { UseShellExecute = true }));
-        menu.Items.Add("Reload rules", null, (_, _) => Reload(force: true));
-        menu.Items.Add("Apply rules to open windows now", null, (_, _) => _engine.ApplyAll());
         var pause = new Forms.ToolStripMenuItem("Pause rules") { CheckOnClick = true };
         pause.CheckedChanged += (_, _) => _engine.Paused = pause.Checked;
         menu.Items.Add(pause);
@@ -343,18 +355,26 @@ public partial class App : Application, ISwitcherHost
         };
         recent.DropDownItems.Add("…");
         menu.Items.Add(recent);
-        menu.Items.Add(new Forms.ToolStripSeparator());
+        var utilities = new Forms.ToolStripMenuItem("Utilities");
+        utilities.DropDownItems.Add("Open config file", null, (_, _) => Process.Start(new ProcessStartInfo(_configPath) { UseShellExecute = true }));
         var startup = new Forms.ToolStripMenuItem("Start with Windows") { Checked = IsStartupEnabled() };
         startup.Click += (_, _) => { SetStartup(!startup.Checked); startup.Checked = IsStartupEnabled(); };
-        menu.Items.Add(startup);
-        menu.Items.Add("Remove Deskwise from this PC…", null, (_, _) => RemoveFromPc());
+        utilities.DropDownItems.Add(startup);
+        utilities.DropDownItems.Add(new Forms.ToolStripSeparator());
+        utilities.DropDownItems.Add("Remove Deskwise from this PC…", null, (_, _) => RemoveFromPc());
+        menu.Items.Add(utilities);
+        menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => Shutdown());
+        return menu;
+    }
 
+    void CreateTray()
+    {
         _tray = new Forms.NotifyIcon
         {
             Icon = MakeTrayIcon(),
             Text = "Deskwise",
-            ContextMenuStrip = menu,
+            ContextMenuStrip = BuildTrayMenu(),
             Visible = true,
         };
         _tray.MouseClick += (_, a) => { if (a.Button == Forms.MouseButtons.Left) _switcher.Toggle(SwitcherView.Full, false); };

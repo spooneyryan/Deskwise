@@ -12,6 +12,10 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Margin" Value="0,22,0,4" />
         </Style>
+        <Style x:Key="Subsection" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,16,0,6" />
+        </Style>
         <Style x:Key="Help" TargetType="TextBlock">
             <Setter Property="Opacity" Value="0.72" />
             <Setter Property="TextWrapping" Value="Wrap" />
@@ -71,6 +75,27 @@
         <Border Grid.Column="0" Background="#14808080" Padding="10,14,10,10">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="Deskwise" FontSize="17" FontWeight="SemiBold" Margin="10,0,0,12" />
+                <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <TextBox x:Name="SearchBox" TextChanged="Search_TextChanged" PreviewKeyDown="Search_PreviewKeyDown"
+                             AutomationProperties.Name="Find a setting" ToolTip="Finds a setting by its name, on any page (Ctrl+F)" />
+                    <TextBlock x:Name="SearchHint" Text="Find a setting" Opacity="0.6" Margin="13,0,10,2"
+                               VerticalAlignment="Center" IsHitTestVisible="False" />
+                </Grid>
+                <TextBlock x:Name="NoResults" DockPanel.Dock="Top" Text="No setting has that name." Opacity="0.72" TextWrapping="Wrap"
+                           Margin="10,4" Visibility="Collapsed" />
+                <!-- Found settings take the place of the page list while there's something in the search box. -->
+                <ListBox x:Name="SearchResults" DockPanel.Dock="Top" Visibility="Collapsed" Background="Transparent" BorderThickness="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Settings found"
+                         KeyDown="SearchResults_KeyDown" PreviewMouseLeftButtonUp="SearchResults_Click">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Where}" Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
                 <ListBox x:Name="Nav" SelectionChanged="Nav_SelectionChanged" Background="Transparent" BorderThickness="0"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBoxItem Tag="rules" Content="Rules" ToolTip="Which windows go where, and how they're grouped" />
@@ -83,6 +108,7 @@
         </Border>
 
         <Grid Grid.Column="1" Margin="22,14,18,0">
+            <!-- Each page's scroller reaches 8 further left than its content, so the search's outline around a setting isn't cut off. -->
             <!-- Rules page -->
             <Grid x:Name="PageRules">
                 <Grid.ColumnDefinitions>
@@ -134,9 +160,9 @@
                             Style="{DynamicResource AccentButtonStyle}" />
                 </StackPanel>
 
-        <ScrollViewer Grid.Column="2" x:Name="RulePanel" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Column="2" x:Name="RulePanel" Margin="-8,0,0,0" VerticalScrollBarVisibility="Auto"
                       DataContext="{Binding Selected}">
-            <StackPanel MaxWidth="780" HorizontalAlignment="Left" Margin="0,0,14,0">
+            <StackPanel MaxWidth="780" HorizontalAlignment="Left" Margin="8,0,14,0">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -275,14 +301,29 @@
                               ItemsSource="{Binding DataContext.GroupOptions, RelativeSource={RelativeSource AncestorType=Window}}"
                               Text="{Binding Group, UpdateSourceTrigger=PropertyChanged}"
                               ToolTip="Windows with the same group name are shown together. Leave empty for no group." />
+                    <!-- Shown while the box is empty: it looks like a plain text box, and an empty one says nothing about groups. -->
+                    <TextBlock Grid.Column="1" Text="No group. Type a name or pick one" Margin="14,0,40,3"
+                               VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Opacity" Value="0.6" />
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Group}" Value="">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </Grid>
                 <CheckBox Margin="130,10,0,24" IsChecked="{Binding Hide}" Content="Hide these windows from the switcher" />
             </StackPanel>
         </ScrollViewer>
             </Grid>
 
-            <ScrollViewer x:Name="PageSwitcher" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                <StackPanel MaxWidth="780" HorizontalAlignment="Left" Margin="0,0,14,0">
+            <ScrollViewer x:Name="PageSwitcher" Margin="-8,0,0,0" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel MaxWidth="780" HorizontalAlignment="Left" Margin="8,0,14,0">
                     <TextBlock Text="Switcher" Style="{StaticResource PageTitle}" />
                     <TextBlock Style="{StaticResource Help}" Text="What Alt+Tab and Win+Tab open, and how windows look in Deskwise's switcher." />
                 <CheckBox Content="Use the Deskwise switcher" IsChecked="{Binding SwitcherEnabled}" Margin="0,3" />
@@ -321,7 +362,7 @@
                              ToolTip="Another shortcut for the full view, e.g. Ctrl+Alt+Space. Leave empty for none." />
                     <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource Error}" Text="{Binding HotkeyError}" />
                 </Grid>
-                <TextBlock Text="Full view" FontWeight="SemiBold" Margin="0,14,0,0" />
+                <TextBlock Text="Full view" Style="{StaticResource Subsection}" Margin="0,14,0,0" />
                 <Grid Margin="0,8,0,0" IsEnabled="{Binding SwitcherEnabled}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="130" />
@@ -360,7 +401,7 @@
 
                 <StackPanel IsEnabled="{Binding SwitcherEnabled}">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="How groups look" FontWeight="SemiBold" Margin="0,16,0,6" />
+                        <TextBlock Text="How groups look" Style="{StaticResource Subsection}" />
                         <TextBlock Style="{StaticResource Info}" Margin="8,0,0,5" VerticalAlignment="Bottom">
                             <TextBlock.ToolTip>
                                 <ToolTip MaxWidth="460">
@@ -519,8 +560,8 @@
                 </StackPanel>
                 </StackPanel>
             </ScrollViewer>
-            <ScrollViewer x:Name="PageDesktops" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                <StackPanel MaxWidth="780" HorizontalAlignment="Left" Margin="0,0,14,0">
+            <ScrollViewer x:Name="PageDesktops" Margin="-8,0,0,0" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel MaxWidth="780" HorizontalAlignment="Left" Margin="8,0,14,0">
                     <TextBlock Text="Desktops" Style="{StaticResource PageTitle}" />
                     <TextBlock Style="{StaticResource Help}" Text="How Deskwise works with Windows’ virtual desktops." />
                 <StackPanel Orientation="Horizontal" Margin="0,3">
@@ -566,8 +607,8 @@
                 </Grid>
                 </StackPanel>
             </ScrollViewer>
-            <ScrollViewer x:Name="PageMonitors" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                <StackPanel MaxWidth="860" HorizontalAlignment="Left" Margin="0,0,14,0">
+            <ScrollViewer x:Name="PageMonitors" Margin="-8,0,0,0" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel MaxWidth="860" HorizontalAlignment="Left" Margin="8,0,14,0">
                     <TextBlock Text="Monitors" Style="{StaticResource PageTitle}" />
                     <TextBlock Style="{StaticResource Help}" Text="What each display does: which ones stay put when you switch desktops, where new windows and links open, and where touches go." />
                 <StackPanel Orientation="Horizontal">
@@ -629,7 +670,7 @@
                         <ColumnDefinition Width="130" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="Open them on" VerticalAlignment="Center" />
+                    <TextBlock Text="Open them on" Style="{StaticResource FieldLabel}" />
                     <ComboBox Grid.Column="1" ItemsSource="{Binding NewWindowsOptions}"
                               DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding NewWindowsOn}" />
                 </Grid>
@@ -650,7 +691,7 @@
                         <ColumnDefinition Width="130" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="Open them on" VerticalAlignment="Center" />
+                    <TextBlock Text="Open them on" Style="{StaticResource FieldLabel}" />
                     <ComboBox Grid.Column="1" ItemsSource="{Binding LinksOptions}"
                               DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding LinksOn}" />
                 </Grid>
@@ -662,7 +703,7 @@
                 </StackPanel>
                 <TextBlock Text="Setting up and removing apply right away. Save and Revert don't affect them." FontWeight="SemiBold" Margin="0,8,0,0" />
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Rules for certain sites" FontWeight="SemiBold" Margin="0,16,0,6" />
+                    <TextBlock Text="Rules for certain sites" Style="{StaticResource Subsection}" />
                     <TextBlock Style="{StaticResource Info}" Margin="8,0,0,6" VerticalAlignment="Bottom">
                         <TextBlock.ToolTip>
                             <ToolTip MaxWidth="460">
@@ -745,11 +786,11 @@
                 </StackPanel>
                 </StackPanel>
             </ScrollViewer>
-            <ScrollViewer x:Name="PageAdvanced" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                <StackPanel MaxWidth="780" HorizontalAlignment="Left" Margin="0,0,14,0">
+            <ScrollViewer x:Name="PageAdvanced" Margin="-8,0,0,0" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel MaxWidth="780" HorizontalAlignment="Left" Margin="8,0,14,0">
                     <TextBlock Text="Advanced" Style="{StaticResource PageTitle}" />
                     <TextBlock Style="{StaticResource Help}" Text="Startup behaviour and the file your settings are kept in." />
-                <CheckBox Content="Apply rules to windows that are already open when Deskwise starts or rules are saved"
+                <CheckBox Content="Apply rules to windows that are already open when Deskwise starts"
                           IsChecked="{Binding ApplyOnStartup}" Margin="0,8,0,3" />
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource Section}" Text="Config file" />

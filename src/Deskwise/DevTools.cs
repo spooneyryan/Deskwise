@@ -235,6 +235,14 @@ static class DevTools
                 if (editor.ViewModel.MatchPreview.Count > 0) break;
             }
         Render(editor, pngPath);
+        // The bottom of the rule, with its switcher group.
+        if (editor.FindName("RulePanel") is System.Windows.Controls.ScrollViewer rule && rule.ScrollableHeight > 0)
+        {
+            rule.ScrollToEnd();
+            PumpFor(150);
+            Render(editor, Path.ChangeExtension(pngPath, ".rules-end.png"));
+            rule.ScrollToTop();
+        }
         foreach (var page in new[] { "switcher", "desktops", "monitors", "advanced" })
         {
             editor.ViewModel.Page = page;
@@ -249,6 +257,7 @@ static class DevTools
                 sv.ScrollToTop();
             }
         }
+        var search = CheckSettingsSearch(editor, pngPath);
         // The first-run Rules page: a copy of the window with no rules.
         var saved = editor.ViewModel.Rules.ToList();
         var selected = editor.ViewModel.Selected;
@@ -271,6 +280,7 @@ static class DevTools
         File.WriteAllText(pngPath + ".txt",
             (before == after ? "ROUND-TRIP OK" : "ROUND-TRIP CHANGED") + $"\nfile save+load: {(reread == before ? "OK" : "CHANGED")}, backup kept: {File.Exists(copyPath + ".bak")}"
             + $"\ndirty after load: {editor.IsDirty}\n--- before\n{before}\n--- after\n{after}\n");
+        File.AppendAllText(pngPath + ".txt", search);
         // The switcher's "Open this rule in the editor…": selects the app's rule, or adds one where the switcher would.
         var sb = new StringBuilder();
         foreach (var w in WindowEnumerator.GetAppWindows().Where(w => w.ProcessName.Length > 0)
@@ -285,6 +295,100 @@ static class DevTools
         File.AppendAllText(pngPath + ".txt", sb.ToString());
         editor.ViewModel.IsDirty = false;
         editor.Close();
+    }
+
+    /// <summary>`Deskwise --render-tray out.png`: draws the tray menu, and its Utilities submenu (.utilities.png), without opening them.</summary>
+    public static void RenderTrayMenu(System.Windows.Forms.ContextMenuStrip menu, string pngPath)
+    {
+        static void Draw(System.Windows.Forms.ToolStripDropDown strip, string path)
+        {
+            strip.CreateControl();
+            strip.PerformLayout();
+            strip.Size = strip.GetPreferredSize(System.Drawing.Size.Empty);
+            using var picture = new System.Drawing.Bitmap(strip.Width, strip.Height);
+            strip.DrawToBitmap(picture, new System.Drawing.Rectangle(0, 0, strip.Width, strip.Height));
+            picture.Save(path);
+        }
+        Draw(menu, pngPath);
+        Draw(menu.Items.OfType<System.Windows.Forms.ToolStripMenuItem>().First(i => i.Text == "Utilities").DropDown, Path.ChangeExtension(pngPath, ".utilities.png"));
+        static string List(System.Windows.Forms.ToolStripItemCollection items, string indent) => string.Concat(items.Cast<System.Windows.Forms.ToolStripItem>()
+            .Select(i => $"{indent}{(i is System.Windows.Forms.ToolStripSeparator ? "----" : i.Text)}\n" + (i is System.Windows.Forms.ToolStripMenuItem m ? List(m.DropDownItems, indent + "    ") : "")));
+        File.WriteAllText(pngPath + ".txt", List(menu.Items, ""));
+    }
+
+    /// <summary>
+    /// Lists every setting the settings search knows, goes to each one from another page and checks it ends up in
+    /// view, then tries some searches. Also pictures the results (.search.png) and a found setting (.found.png).
+    /// </summary>
+    static string CheckSettingsSearch(RulesEditorWindow editor, string pngPath)
+    {
+        var report = new StringBuilder("--- settings search\n");
+        var vm = editor.ViewModel;
+        int hidden = 0;
+        foreach (var s in editor.Settings)
+        {
+            if (s.Page == "rules" && vm.Rules.Count == 0) continue; // nothing to show until there's a rule
+            vm.Page = s.Page == "advanced" ? "desktops" : "advanced";
+            editor.ShowSetting(s);
+            PumpFor(20);
+            DependencyObject? at = s.Target;
+            while (at is not null and not System.Windows.Controls.ScrollViewer) at = VisualTreeHelper.GetParent(at);
+            bool inView = vm.Page == s.Page && s.Target.IsVisible && at is System.Windows.Controls.ScrollViewer sv
+                && s.Target.TransformToAncestor(sv).TransformBounds(new Rect(s.Target.RenderSize)) is var r && r.Top >= 0 && r.Bottom <= sv.ViewportHeight + 1;
+            if (!inView) hidden++;
+            report.AppendLine($"{(inView ? "in view" : "NOT IN VIEW")}  {s.Name}  [{s.Where}]");
+        }
+        report.AppendLine($"search: {(hidden == 0 ? "OK" : "FAILED")}, {editor.Settings.Count} settings, {hidden} not in view after going to them");
+        foreach (var query in new[] { "group", "alt tab", "blur", "open on", "links", "monitors links", "switcher", "zzz" })
+            report.AppendLine($"“{query}”: {string.Join(" / ", editor.FindSettings(query).Select(s => $"{s.Name} [{s.Where}]"))}");
+
+        var box = (System.Windows.Controls.TextBox)editor.FindName("SearchBox");
+        box.Text = "monitor";
+        PumpFor(200);
+        Render(editor, Path.ChangeExtension(pngPath, ".search.png"));
+        box.Text = "zzz";
+        PumpFor(100);
+        Render(editor, Path.ChangeExtension(pngPath, ".search-none.png"));
+        box.Clear();
+
+        // The keys and the mouse, as the box and the list get them.
+        var list = (System.Windows.Controls.ListBox)editor.FindName("SearchResults");
+        var nav = (System.Windows.Controls.ListBox)editor.FindName("Nav");
+        void Press(System.Windows.Input.Key key) => box.RaiseEvent(new System.Windows.Input.KeyEventArgs(
+            System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(box)!, 0, key) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+        void Expect(string what, bool ok) => report.AppendLine($"{(ok ? "OK" : "FAILED")}  {what}");
+        vm.Page = "advanced";
+        box.Text = "links";
+        Expect("typing shows results in place of the pages", list.IsVisible && !nav.IsVisible && list.SelectedIndex == 0);
+        Press(System.Windows.Input.Key.Down);
+        Expect("Down moves to the second result", list.SelectedIndex == 1);
+        Press(System.Windows.Input.Key.Enter);
+        Expect("Enter goes to it and brings the pages back", vm.Page == "monitors" && box.Text == "" && nav.Visibility == Visibility.Visible
+            && (nav.SelectedItem as System.Windows.Controls.ListBoxItem)?.Tag as string == "monitors");
+        box.Text = "links";
+        Press(System.Windows.Input.Key.Escape);
+        Expect("Esc clears the search", box.Text == "" && vm.Page == "monitors");
+        box.Text = "config file";
+        PumpFor(100);
+        if (list.ItemContainerGenerator.ContainerFromIndex(0) is System.Windows.Controls.ListBoxItem row)
+            row.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left)
+                { RoutedEvent = System.Windows.Input.Mouse.PreviewMouseUpEvent });
+        Expect("a click goes to the result", vm.Page == "advanced" && box.Text == "");
+        if (vm.Rules.Count > 0)
+        {
+            string before = vm.Status;
+            box.Text = "group";
+            Press(System.Windows.Input.Key.Enter);
+            Expect("a rule's setting says which rule it's shown for", vm.Page == "rules" && vm.Status != before);
+            PumpFor(200);
+            Render(editor, Path.ChangeExtension(pngPath, ".found-rule.png"));
+            vm.Page = "switcher";
+            Expect("and that goes away with the page", vm.Status == before);
+        }
+        if (editor.FindSettings("blur amount").FirstOrDefault() is { } found) editor.ShowSetting(found);
+        PumpFor(200);
+        Render(editor, Path.ChangeExtension(pngPath, ".found.png"));
+        return report.ToString();
     }
 
     /// <summary>The window's real background is the Windows backdrop, which a bitmap render can't capture; approximate it.</summary>
@@ -718,7 +822,8 @@ static class DevTools
         {
             var config = ConfigStore.Clone(original);
             config.Switcher.Monitors = mode;
-            var switcher = new WindowSwitcher(vd, new TestHost(config, pngPath + ".rules.json"));
+            var gearHost = new TestHost(config, pngPath + ".rules.json");
+            var switcher = new WindowSwitcher(vd, gearHost);
             var panels = switcher.OpenOffScreen();
             for (int i = 0; i < panels.Count; i++)
             {
@@ -729,6 +834,10 @@ static class DevTools
                     + $"{switcher.VisibleEntries.Count(e => e.Panel == panels[i])} windows -> {Path.GetFileName(file)}");
             }
             report.AppendLine($"{mode}: order " + string.Join(", ", switcher.VisibleEntries.Select(e => $"M{e.Monitor?.Number}:{e.Window.ProcessName}")));
+            bool oneGear = panels.All(p => p.SettingsButton.IsVisible == p.IsMain);
+            panels.First(p => p.IsMain).SettingsButton.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+            report.AppendLine($"{mode}: settings gear {(oneGear && gearHost.Log.Contains("open settings") && !switcher.IsOpen ? "OK" : "FAILED")} (on the main panel only; closes the switcher and opens settings)");
             switcher.Hide();
         }
 
@@ -854,6 +963,7 @@ static class DevTools
         }
 
         public void EditRule(WindowInfo window, RuleScope scope, string appName) => Log.Add($"edit rule {scope} {appName}");
+        public void OpenSettings() => Log.Add("open settings");
         public void Notify(string message, bool warning) => Log.Add((warning ? "warning: " : "note: ") + message);
     }
 

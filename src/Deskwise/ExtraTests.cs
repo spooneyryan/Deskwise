@@ -32,7 +32,7 @@ static class ExtraTests
     {
         var w = new Window { Title = title, Width = 420, Height = 300, ShowActivated = false };
         w.Show();
-        Pump(8000);
+        Pump(20000); // the test closes it when it has finished
     }
 
     public static void Run(string outPath)
@@ -42,6 +42,46 @@ static class ExtraTests
         void Check(bool pass, string what) { ok &= pass; lines.Add((pass ? "ok   " : "FAIL ") + what); }
         static bool Near(RECT a, RECT b, int by = 2) =>
             Math.Abs(a.Left - b.Left) <= by && Math.Abs(a.Top - b.Top) <= by && Math.Abs(a.Right - b.Right) <= by && Math.Abs(a.Bottom - b.Bottom) <= by;
+
+        // Changed rules apply by themselves to an open window that the config's one rule matches; unchanged ones leave it be.
+        void CheckRuleChanges(RuleEngine engine, IntPtr window)
+        {
+            var monitor = Monitors.GetAll().First(m => m.IsPrimary);
+            RECT At(string place) => Placement.Resolve(place, monitor.WorkArea)!.Value;
+            bool Is(string place) => Placement.FrameOf(window) is { } f && Near(f, At(place));
+            void ByHand(string place) { Placement.Apply(window, place, monitor); Pump(200); }
+            RuleConfig Change(Action<RuleConfig> change) { var c = ConfigStore.Clone(engine.Config); change(c); return c; }
+
+            ByHand("center");
+            engine.UpdateConfig(Change(c => { c.Rules[0].Group = "Test"; c.Rules[0].Name = "renamed"; c.Switcher.Thumbnails = false; }));
+            Pump(300);
+            Check(Is("center"), "a window moved by hand stays there when a rule's group or name, or another setting, changes");
+            engine.UpdateConfig(Change(c => c.Rules[0].Position = "left-third"));
+            Pump(300);
+            Check(Is("left-third"), "changing where a rule puts windows moves the open one right away, with applyOnStartup off too");
+            engine.Paused = true;
+            engine.UpdateConfig(Change(c => c.Rules[0].Position = "bottom-right"));
+            Pump(300);
+            Check(Is("left-third"), "nothing moves while rules are paused");
+            engine.Paused = false;
+            Pump(300);
+            Check(Is("bottom-right"), "the change is applied when they're resumed");
+            engine.UpdateConfig(Change(c => c.Rules[0].Disabled = true));
+            ByHand("center");
+            engine.UpdateConfig(Change(c => c.Rules[0].Disabled = false));
+            Pump(300);
+            Check(Is("bottom-right"), "turning a rule back on applies it");
+
+            ByHand("center");
+            using var vd = new VirtualDesktopService();
+            using var late = new RuleEngine(vd, Change(c => c.ApplyOnStartup = false));
+            late.Start();
+            var unrelated = ConfigStore.Clone(late.Config);
+            unrelated.Switcher.LargeIcons = !unrelated.Switcher.LargeIcons;
+            late.UpdateConfig(unrelated);
+            Pump(300);
+            Check(Is("center"), "with applyOnStartup off, a window already open at the start isn't moved by an unrelated change");
+        }
         try
         {
             // ---- Size and place: the arithmetic ----
@@ -89,6 +129,7 @@ static class ExtraTests
                         var got = other is null ? null : Placement.FrameOf(other.Handle);
                         Check(got is { } f2 && Near(f2, topRight) && log.Any(l => l.StartsWith("Placed")), $"a rule with \"position\": \"top-right\" placed a new window at {got} (want {topRight})");
                         Check(other is not null && config.Resolve(other).PositionRule is not null, "the rule resolves as the window's position rule");
+                        if (other is not null) CheckRuleChanges(engine, other.Handle);
                     }
                     finally { try { helper.Kill(); } catch (Exception) { } }
                 }

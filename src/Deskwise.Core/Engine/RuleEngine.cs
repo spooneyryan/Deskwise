@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Deskwise.Core.Interop;
 using Deskwise.Core.Rules;
 using Deskwise.Core.Windowing;
@@ -15,8 +16,10 @@ public sealed class RuleEngine : IDisposable
     readonly uint _ownPid = (uint)Environment.ProcessId;
     RuleConfig _config;
 
-    // Rules already applied to each window (rules without "enforce" apply once per window).
-    readonly Dictionary<IntPtr, HashSet<(Rule, char)>> _applied = new();
+    // What rules have already done to each window (rules without "enforce" act once per window), as Key() describes it.
+    readonly Dictionary<IntPtr, HashSet<string>> _applied = new();
+    readonly Dictionary<(Rule, char), string> _keys = new();
+    bool _paused;
     // Windows we pinned because they were on a sticky monitor; we unpin them when they leave it.
     readonly HashSet<IntPtr> _stickyPinned = new();
     readonly Dictionary<IntPtr, WindowEvent> _queued = new();
@@ -33,7 +36,17 @@ public sealed class RuleEngine : IDisposable
     readonly HashSet<string> _warned = new();
 
     public event Action<string>? Log;
-    public bool Paused { get; set; }
+    /// <summary>While paused no window is touched. Coming off pause catches up with the windows and rules missed meanwhile.</summary>
+    public bool Paused
+    {
+        get => _paused;
+        set
+        {
+            if (_paused == value) return;
+            _paused = value;
+            if (!value) ApplyAll();
+        }
+    }
     /// <summary>Report what would happen without moving anything.</summary>
     public bool DryRun { get; set; }
     public RuleConfig Config => _config;
@@ -49,16 +62,46 @@ public sealed class RuleEngine : IDisposable
     {
         _watcher.Start();
         if (_config.ApplyOnStartup) ApplyAll();
+        else LeaveOpenWindows();
     }
 
+    /// <summary>
+    /// Switches to a changed config and applies it to the open windows. A rule that still puts the same windows in
+    /// the same place isn't applied again, so a window moved by hand stays put when something else is changed.
+    /// </summary>
     public void UpdateConfig(RuleConfig config)
     {
-        UnpinSticky();
+        if (!config.StickyMonitors.SequenceEqual(_config.StickyMonitors)) UnpinSticky();
         _config = config;
-        _applied.Clear();
+        _keys.Clear();
         _warned.Clear();
+        var current = config.Rules.Where(r => !r.Disabled).SelectMany(r => new[] { Key(r, 'm'), Key(r, 'p'), Key(r, 'd') }).ToHashSet();
+        foreach (var done in _applied.Values) done.IntersectWith(current);
         Write($"Config loaded: {config.Rules.Count(r => !r.Disabled)} active rules.");
-        if (config.ApplyOnStartup) ApplyAll();
+        if (!Paused) ApplyAll();
+    }
+
+    /// <summary>What a rule does to a window's monitor ('m'), position ('p') or desktop ('d'), and to which windows.</summary>
+    string Key(Rule rule, char part)
+    {
+        if (_keys.TryGetValue((rule, part), out var key)) return key;
+        string? to = part switch { 'm' => rule.Monitor, 'p' => rule.Position, _ => rule.Desktop };
+        // A monitor's name given to another monitor is a different place.
+        if (part == 'm') to += "@" + _config.MonitorNames?.FirstOrDefault(n => n.Value.Equals(rule.Monitor, StringComparison.OrdinalIgnoreCase)).Key;
+        return _keys[(rule, part)] = $"{part} {to} {JsonSerializer.Serialize(rule.Match, ConfigStore.Options)}";
+    }
+
+    /// <summary>With ApplyOnStartup off: counts the rules as already applied to the windows that are open now.</summary>
+    void LeaveOpenWindows()
+    {
+        foreach (var w in WindowEnumerator.GetAppWindows())
+        {
+            var r = _config.Resolve(w);
+            var done = _applied[w.Handle] = new();
+            if (r.MonitorRule is { } m) done.Add(Key(m, 'm'));
+            if (r.PositionRule is { } p) done.Add(Key(p, 'p'));
+            if (r.DesktopRule is { } d) done.Add(Key(d, 'd'));
+        }
     }
 
     /// <summary>Runs every rule against every open window now.</summary>
@@ -118,23 +161,24 @@ public sealed class RuleEngine : IDisposable
             if (!_applied.TryGetValue(hwnd, out var applied)) _applied[hwnd] = applied = new();
             bool retry = false;
 
-            if (resolved.MonitorRule is { } mr && (mr.Enforce || (!lateTitleChange && !applied.Contains((mr, 'm')))))
+            if (resolved.MonitorRule is { } mr && (mr.Enforce || (!lateTitleChange && !applied.Contains(Key(mr, 'm')))))
             {
-                if (ApplyMonitor(w, mr)) applied.Add((mr, 'm'));
+                // Newly put on a monitor: its position rule places it there afresh.
+                if (ApplyMonitor(w, mr) && applied.Add(Key(mr, 'm'))) applied.RemoveWhere(k => k[0] == 'p');
             }
             if (resolved.MonitorRule is null) PlaceNewWindow(w);
             else _fresh.Remove(hwnd);
 
-            if (resolved.PositionRule is { } pr && (pr.Enforce || (!lateTitleChange && !applied.Contains((pr, 'p')))))
+            if (resolved.PositionRule is { } pr && (pr.Enforce || (!lateTitleChange && !applied.Contains(Key(pr, 'p')))))
             {
-                if (ApplyPosition(w, pr)) applied.Add((pr, 'p'));
+                if (ApplyPosition(w, pr)) applied.Add(Key(pr, 'p'));
             }
 
             if (resolved.DesktopRule is { } dr)
             {
-                if (dr.Enforce || (!lateTitleChange && !applied.Contains((dr, 'd'))))
+                if (dr.Enforce || (!lateTitleChange && !applied.Contains(Key(dr, 'd'))))
                 {
-                    if (ApplyDesktop(w, dr, attempt == 0)) applied.Add((dr, 'd'));
+                    if (ApplyDesktop(w, dr, attempt == 0)) applied.Add(Key(dr, 'd'));
                     else retry = true;
                 }
             }

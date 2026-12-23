@@ -32,6 +32,8 @@ public interface ISwitcherHost
     /// <summary>Opens the rules editor on the rule for this window and scope, adding it if there is none.</summary>
     void EditRule(WindowInfo window, RuleScope scope, string appName);
 
+    void OpenSettings();
+
     void Notify(string message, bool warning);
 }
 
@@ -223,6 +225,13 @@ public sealed partial class WindowSwitcher
         EndDrag();
         _pressed = null;
         foreach (var p in _panels) { p.DisposeThumbnails(); p.Hide(); }
+    }
+
+    /// <summary>The switcher's gear.</summary>
+    internal void OpenSettings()
+    {
+        Hide();
+        _host.OpenSettings();
     }
 
     void SetUpPanels(IReadOnlyList<MonitorInfo> monitors, MonitorInfo home)

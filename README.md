@@ -37,7 +37,8 @@ Build with .NET 10 (`dotnet build Deskwise.sln`), or open `Deskwise.sln` in Visu
 ## Running
 
 Start `src/Deskwise/bin/Debug/net10.0-windows/Deskwise.exe` (from the project folder, or give its full path). It sits in the tray; left-click opens the switcher,
-right-click has *Settings…*, *Pause rules*, *Recent activity*, *Start with Windows* and *Remove Deskwise from this PC…*.
+right-click has *Settings…*, *Pause rules*, *Recent activity* and *Utilities* (*Open config file*, *Start with Windows* and
+*Remove Deskwise from this PC…*).
 
 **Settings window.** *Settings…* in the tray menu (or `Deskwise.exe --edit`) opens a window with a page list on the left: *Rules* (the rule list and editor), *Switcher* (shortcut, previews, how groups look), *Desktops*, *Monitors* (sticky monitors, new windows, touchscreens) and *Advanced*. One Save at the bottom covers every page. On the Rules page you build rules:
 - Fill a rule in from an open window.
@@ -46,12 +47,18 @@ right-click has *Settings…*, *Pause rules*, *Recent activity*, *Start with Win
 - Reorder rules and turn them on and off.
 - Set sticky monitors on the *Monitors* page and switcher options on the *Switcher* page.
 
-*Save* applies the rules immediately. It uses the system's light or dark theme.
+*Save* applies the rules immediately, to open windows too. Only what you changed is applied: a window you've moved by
+hand stays put unless a rule now sends it somewhere else. While rules are paused nothing moves, and resuming catches up.
+The window uses the system's light or dark theme.
+
+*Find a setting*, above the page list (or Ctrl+F), finds settings on every page by name. Use the arrows and Enter, or
+click one, and Deskwise goes to its page and outlines it for a moment. A rule's settings are shown for the selected rule.
 
 **Switcher.** Win+Tab (or a left-click on the tray icon) opens it. Type to filter, use the arrows or Tab to
 move, and press Enter or click to switch. While it's open, Alt+Tab (Alt+Shift+Tab back) moves the highlight
 the way Windows' Alt+Tab does, and letting go of Alt switches to the highlighted window. Delete or
-middle-click or the X on its card closes a window, Ctrl+1–9 switches desktop and Esc cancels.
+middle-click or the X on its card closes a window, Ctrl+1–9 switches desktop and Esc cancels. The gear at the top right
+opens the settings.
 
 **Links.** A link clicked in another app opens as a tab in whichever browser window you used last, even one on
 another monitor, and a tab can't be moved afterwards. So Deskwise can be the app Windows gives links to: on the
@@ -99,8 +106,7 @@ Right-click a window (or press the menu key or Shift+F10) for:
 - **This window, now:** *Move to desktop*, *Show on all desktops*, *Move to monitor*, *Close window*.
 - **Show the "*group*" group:** its size, and live previews or text only, for every window in the group.
 - **Always for *app*:** saves a rule for every window of that app: which desktop and monitor it opens on,
-  *Keep it there*, its switcher group, or *Hide from switcher*. Windows already open follow it too (if *Apply
-  rules to windows that are already open* is on). Choosing *Wherever it opens* and *No group* again removes
+  *Keep it there*, its switcher group, or *Hide from switcher*. Windows already open follow it too. Choosing *Wherever it opens* and *No group* again removes
   the rule.
 - **Always for "*site*" in *browser*:** the same for browser windows whose title contains the site's name, taken
   from the end of the page title ("… | Printables.com").
@@ -111,7 +117,7 @@ earlier rule still wins, a notification names it. Like the editor, the menu rewr
 `config.json.bak`).
 
 The rules live in `%APPDATA%\Deskwise\config.json`, which is created with disabled examples on first run. You can also
-edit the file by hand; saved changes are picked up automatically. Saving from the editor rewrites the file without
+edit the file by hand; saved changes are picked up and applied automatically. Saving from the editor rewrites the file without
 your comments, and the previous version is kept as `config.json.bak`. A log is written next to it (`deskwise.log`).
 Use `--config <path>` to run with another file.
 
@@ -120,7 +126,7 @@ Use `--config <path>` to run with another file.
 There is no installer: Deskwise is the one exe, and it can live in any folder. Start with Windows and the link
 setup remember that folder, so move the exe before turning them on, not after.
 
-To remove it, choose *Remove Deskwise from this PC…* in the tray menu. It turns off Start with Windows, takes
+To remove it, choose *Utilities → Remove Deskwise from this PC…* in the tray menu. It turns off Start with Windows, takes
 Deskwise out of the apps that can open links, asks whether to delete your rules and settings, quits, and shows
 Deskwise.exe in Explorer for you to delete. It doesn't undo Windows settings you changed through Deskwise, such as
 which display a touchscreen goes to. If Deskwise was your app for links, Windows asks which browser to use the
@@ -281,11 +287,13 @@ deskwise move chrome Media        one-off moves; also pin / unpin / switch
 
 For development, `Deskwise.exe --config <file> --render-editor out.png` renders the rules editor off-screen,
 without taking focus, to `out.png` and `out.settings.png`. It also writes `out.png.txt`, reporting whether the
-config survives a load and save through the editor unchanged.
+config survives a load and save through the editor unchanged, and whether the settings search finds every setting and
+goes to it (`out.search.png`, `out.found.png`).
 `--render-switcher out.png` does the same for the switcher in both monitor layouts (`out.one-1.png`,
 `out.each-N.png`), the quick view (`out.quick.png`, `out.quick-monitor.png`) and its right-click menu (`out.menu.png`). It also uses the menu's rule items on a copy of the
-config and checks that undoing them restores it. Both renders can run while Deskwise is running and touch no
+config and checks that undoing them restores it, and that the gear opens the settings. Both renders can run while Deskwise is running and touch no
 windows.
+`--render-tray out.png` draws the tray menu and its *Utilities* submenu (`out.utilities.png`).
 `--render-media out.png` opens the switcher off-screen, waits for the sound and media badges and writes what each
 window got (`out.png.txt`), a picture and the media window's menu. `--media-probe out.txt` lists the raw audio
 sessions, media sessions and window app IDs. `--test-mute App` mutes a silent app's audio and puts it back.
@@ -296,7 +304,7 @@ making a window see-through work on this PC.
 the screen: solid, clear and frosted, on a first and a second open; then over sharp stripes, that a light blur
 keeps them, lined up with the screen, and a strong one smooths them, and how long opening and taking the picture take.
 `--test-extras out.txt` checks the appearance (including a see-through window on screen), desktop shortcut keys (no desktop is switched), sizing and placing a window,
-putting windows back, and link rules; it shows a small window of its own for a few seconds.
+applying changed rules to an open window, putting windows back, and link rules; it shows a small window of its own for a few seconds.
 `--test-alt-tab out.txt` sends Alt+Tab and Ctrl+Win+arrow presses through the keyboard hook (claimed, so nothing
 switches) and checks what comes out. `--render-looks out.png` shows the switcher with big icons on, one group at 60% and one as text, checks the cards
 and icons, and tries the menu's group items on a copy of the config. `--test-touch out.txt` lists touchscreens and

@@ -37,6 +37,7 @@ sealed class SwitcherPanel : Window
     readonly TextBlock _hint = new();
     readonly TextBlock _label = new();
     readonly WrapPanel _desktopStrip = new();
+    readonly Border _gear;
     readonly StackPanel _groups = new();
     readonly ScrollViewer _scroller = new();
     List<WindowSwitcher.Entry> _entries = new();
@@ -104,8 +105,11 @@ sealed class SwitcherPanel : Window
         _desktopStrip.HorizontalAlignment = HorizontalAlignment.Right;
         _desktopStrip.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(_desktopStrip, Dock.Right);
+        _gear = Gear();
+        DockPanel.SetDock(_gear, Dock.Right);
         var header = _header;
         FocusVisualStyle = null;
+        header.Children.Add(_gear);
         header.Children.Add(_desktopStrip);
         header.Children.Add(_label);
         header.Children.Add(searchBox);
@@ -217,6 +221,7 @@ sealed class SwitcherPanel : Window
         _label.Visibility = label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         _desktopStrip.Children.Clear();
         _chips.Clear();
+        _gear.Visibility = desktops is not null ? Visibility.Visible : Visibility.Collapsed; // once, on the main panel
         _desktopStrip.Visibility = desktops is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         if (desktops is not { Count: > 0 }) return;
         foreach (var d in desktops)
@@ -231,6 +236,30 @@ sealed class SwitcherPanel : Window
         Chip("+  New desktop", ChipBg, "Drop a window here to move it to a new desktop", new DropTarget(null, "a new desktop", NewDesktop: true), dragOnly: true);
         Chip("All desktops", ChipBg, "Drop a window here to show it on every desktop", new DropTarget(null, "all desktops", AllDesktops: true), dragOnly: true);
     }
+
+    /// <summary>Opens the settings window. Faint until the mouse is over it, so it doesn't compete with the windows.</summary>
+    Border Gear()
+    {
+        var icon = new TextBlock
+        {
+            Text = "\uE713", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 15, Foreground = Dim,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
+        var gear = new Border
+        {
+            Width = 30, Height = 30, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            Background = Brushes.Transparent, CornerRadius = new CornerRadius(Corners * 0.75), Opacity = 0.7,
+            Cursor = Cursors.Hand, ToolTip = "Settings", Child = icon,
+        };
+        System.Windows.Automation.AutomationProperties.SetName(gear, "Settings");
+        gear.MouseEnter += (_, _) => { gear.Background = ChipBg; gear.Opacity = 1; icon.Foreground = Text; };
+        gear.MouseLeave += (_, _) => { gear.Background = Brushes.Transparent; gear.Opacity = 0.7; icon.Foreground = Dim; };
+        gear.MouseLeftButtonUp += (_, _) => _owner.OpenSettings();
+        return gear;
+    }
+
+    /// <summary>For the self-check.</summary>
+    internal Border SettingsButton => _gear;
 
     Border Chip(string text, Brush background, string tip, DropTarget target, bool dragOnly = false)
     {
