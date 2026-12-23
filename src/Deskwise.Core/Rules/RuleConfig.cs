@@ -262,7 +262,12 @@ public sealed class SwitcherConfig
     /// <summary>What Alt+Tab opens: "alttab" (Windows' own), "quick", "full" or "taskview". See <see cref="WinTab"/>.</summary>
     public string? AltTab { get; set; }
 
-    /// <summary>The quick view lists only the windows on the monitor of the window you're in, and opens there.</summary>
+    /// <summary>What the quick view shows and how big it is. Null: all of it as usual.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public QuickViewSettings? Quick { get; set; }
+    [JsonIgnore] public QuickViewSettings QuickView => Quick ?? QuickViewSettings.Default;
+
+    /// <summary>Where <see cref="QuickViewSettings.ActiveMonitor"/> was before the quick view had settings of its own.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool QuickActiveMonitor { get; set; }
 
@@ -279,6 +284,12 @@ public sealed class SwitcherConfig
         WinTab = win;
         AltTab = alt;
         Hotkey = extra ?? "";
+        if (QuickActiveMonitor)
+        {
+            (Quick ??= new()).ActiveMonitor = true;
+            QuickActiveMonitor = false;
+        }
+        if (Quick is { IsDefault: true }) Quick = null;
     }
 
     static string? Action(string? value) => value?.Trim().ToLowerInvariant().Replace("-", "").Replace("+", "").Replace(" ", "") switch
@@ -340,6 +351,52 @@ public sealed class SwitcherConfig
         foreach (var (name, look) in Groups)
             if (string.Equals(name, group, StringComparison.OrdinalIgnoreCase)) return look;
         return GroupLook.Default;
+    }
+}
+
+/// <summary>The quick view: which windows it lists, and its size.</summary>
+public sealed class QuickViewSettings
+{
+    public static readonly QuickViewSettings Default = new();
+
+    /// <summary>The widest it gets, in percent of the monitor (20 to 100). It is narrower when its windows need less, and starts another row when they need more.</summary>
+    public double Width { get; set; } = 85;
+    /// <summary>Size of its cards: 1 is the full view's normal size (0.4 to 1.5).</summary>
+    public double Size { get; set; } = 0.8;
+    /// <summary>List only this many windows, the most recent; 0 lists them all.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Show { get; set; }
+    /// <summary>"previews" (live previews), "icons" or "text" (icon and title only). Null: previews or icons, as the full view has them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Style { get; set; }
+    /// <summary>List windows from every desktop, not just the current one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AllDesktops { get; set; }
+    /// <summary>List only the windows on the monitor of the window you're in, and open there.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ActiveMonitor { get; set; }
+    /// <summary>Leave out minimized windows.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SkipMinimized { get; set; }
+    /// <summary>Windows to leave out, matched as in rules. The full view still lists them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<WindowMatch>? Exclude { get; set; }
+
+    [JsonIgnore] public double SafeWidth => double.IsFinite(Width) ? Math.Clamp(Width, 20, 100) : 85;
+    [JsonIgnore] public double SafeSize => double.IsFinite(Size) ? Math.Clamp(Size, 0.4, 1.5) : 0.8;
+    [JsonIgnore] public int Limit => Math.Clamp(Show, 0, 99);
+    [JsonIgnore] public string? SafeStyle => Style?.Trim().ToLowerInvariant() is "previews" or "icons" or "text" ? Style.Trim().ToLowerInvariant() : null;
+    [JsonIgnore] public bool IsDefault => Math.Abs(SafeWidth - 85) < 0.01 && Math.Abs(SafeSize - 0.8) < 0.001 && Limit == 0 && SafeStyle is null
+        && !AllDesktops && !ActiveMonitor && !SkipMinimized && Exclude is null or { Count: 0 };
+
+    /// <summary>On the exclude list. A pattern that can't be read, or takes too long, leaves nothing out.</summary>
+    public bool Excludes(WindowInfo w)
+    {
+        foreach (var m in Exclude ?? [])
+            try { if (m.IsMatch(w)) return true; }
+            catch (ArgumentException) { }
+            catch (RegexMatchTimeoutException) { }
+        return false;
     }
 }
 

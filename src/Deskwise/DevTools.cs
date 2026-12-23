@@ -243,7 +243,7 @@ static class DevTools
             Render(editor, Path.ChangeExtension(pngPath, ".rules-end.png"));
             rule.ScrollToTop();
         }
-        foreach (var page in new[] { "switcher", "desktops", "monitors", "advanced" })
+        foreach (var page in new[] { "switcher", "quick", "desktops", "monitors", "advanced" })
         {
             editor.ViewModel.Page = page;
             PumpFor(150);
@@ -257,7 +257,7 @@ static class DevTools
                 sv.ScrollToTop();
             }
         }
-        var search = CheckSettingsSearch(editor, pngPath);
+        var search = CheckSettingsSearch(editor, pngPath) + CheckQuickExcludes(editor);
         // The first-run Rules page: a copy of the window with no rules.
         var saved = editor.ViewModel.Rules.ToList();
         var selected = editor.ViewModel.Selected;
@@ -295,6 +295,36 @@ static class DevTools
         File.AppendAllText(pngPath + ".txt", sb.ToString());
         editor.ViewModel.IsDirty = false;
         editor.Close();
+    }
+
+    /// <summary>The Quick view page's "Always leave out" list: adding from a window, by name, a bad title, and taking off.</summary>
+    static string CheckQuickExcludes(RulesEditorWindow editor)
+    {
+        var report = new StringBuilder("--- quick view: always leave out\n");
+        void Expect(string what, bool ok) => report.AppendLine($"{(ok ? "OK" : "FAILED")}  {what}");
+        var vm = editor.ViewModel;
+        bool wasDirty = vm.IsDirty;
+        int before = vm.QuickExcludes.Count;
+        var app = new WindowInfo { Handle = 1, Title = "x", ClassName = "X", ProcessId = 1, ProcessName = "deskwise-test-app" };
+        vm.IsDirty = false;
+        var picker = (System.Windows.Controls.ComboBox)editor.FindName("QuickExcludePicker");
+        vm.OpenWindows.Add(new WindowChoice("test", app));
+        picker.SelectedIndex = vm.OpenWindows.Count - 1;
+        Expect("picking an open window adds its app and empties the picker", vm.QuickExcludes.Count == before + 1 && vm.IsDirty && picker.SelectedItem is null
+            && vm.ToConfig().Switcher.QuickView.Excludes(app));
+        vm.AddQuickExclude(app);
+        Expect("the same app isn't added twice", vm.QuickExcludes.Count == before + 1);
+        var added = vm.QuickExcludes[^1];
+        vm.Page = "advanced";
+        added.Title = "(";
+        Expect("a title that isn't a valid pattern isn't saved, and its page is shown", added.Error is not null && !editor.Save() && vm.Page == "quick" && vm.Status.StartsWith("Not saved. Quick view"));
+        vm.RemoveQuickExclude(added);
+        vm.AddQuickExclude();
+        Expect("an empty line isn't saved", vm.QuickExcludes.Count == before + 1 && (vm.ToConfig().Switcher.QuickView.Exclude?.Count ?? 0) == before);
+        vm.RemoveQuickExclude(vm.QuickExcludes[^1]);
+        vm.OpenWindows.RemoveAt(vm.OpenWindows.Count - 1);
+        vm.IsDirty = wasDirty;
+        return report.ToString();
     }
 
     /// <summary>`Deskwise --render-tray out.png`: draws the tray menu, and its Utilities submenu (.utilities.png), without opening them.</summary>
@@ -803,6 +833,77 @@ static class DevTools
         File.WriteAllText(outPath, report.ToString());
     }
 
+    /// <summary>The quick view's own settings, against the windows open now. Pictures: .quick-narrow.png and .quick-text.png.</summary>
+    static string CheckQuickView(VirtualDesktopService vd, RuleConfig original, string pngPath)
+    {
+        var report = new StringBuilder();
+        void Expect(string what, bool ok) => report.AppendLine($"{(ok ? "OK" : "FAILED")}  quick view: {what}");
+        T With<T>(QuickViewSettings quick, Func<WindowSwitcher, T> look)
+        {
+            var config = ConfigStore.Clone(original);
+            config.Switcher.Quick = quick;
+            var sw = new WindowSwitcher(vd, new TestHost(config, pngPath + ".rules.json"));
+            sw.OpenOffScreen(SwitcherView.Quick);
+            PumpFor(100);
+            try { return look(sw); }
+            finally { sw.Hide(); }
+        }
+        List<IntPtr> Listed(QuickViewSettings q) => With(q, sw => sw.VisibleEntries.Select(e => e.Window.Handle).ToList());
+
+        var all = With(new(), sw => sw.VisibleEntries.Select(e => e.Window).ToList());
+        if (all.Count < 4) return "quick view: too few windows open to check its settings\n";
+        var every = all.Select(w => w.Handle).ToList();
+        Expect($"of {all.Count} windows, the 3 most recent", Listed(new() { Show = 3 }).SequenceEqual(every.Take(3)));
+        var app = all[1].ProcessName;
+        Expect($"{app} left out, the rest in the same order", Listed(new() { Exclude = [new() { Process = app }] })
+            .SequenceEqual(all.Where(w => !w.ProcessName.Equals(app, StringComparison.OrdinalIgnoreCase)).Select(w => w.Handle)));
+        Expect("left-out windows don't count towards the most shown", Listed(new() { Show = 2, Exclude = [new() { Process = app }] }).Count
+            == Math.Min(2, all.Count(w => !w.ProcessName.Equals(app, StringComparison.OrdinalIgnoreCase))));
+        string title = System.Text.RegularExpressions.Regex.Escape(all[2].Title);
+        Expect("one window left out by its title", !Listed(new() { Exclude = [new() { Title = title }] }).Contains(all[2].Handle));
+        Expect("a pattern that can't be read leaves nothing out", Listed(new() { Exclude = [new() { Title = "(" }] }).SequenceEqual(every));
+        Expect("without minimized windows", Listed(new() { SkipMinimized = true }).SequenceEqual(all.Where(w => !w.Minimized).Select(w => w.Handle)));
+        var wide = Listed(new() { AllDesktops = true });
+        Expect($"with other desktops' windows too ({wide.Count})", every.All(wide.Contains) && wide.Count >= every.Count);
+
+        // Where Alt+Tab lands with one press: the window before the one you're in, listed or not.
+        // The PC may be in use: only a try during which the window in front stayed the same counts.
+        bool? starts = null, startsLeftOut = null;
+        for (int i = 0; i < 20 && (starts is null || startsLeftOut is null); i++)
+        {
+            var hwnd = Deskwise.Core.Interop.Native.GetForegroundWindow();
+            var front = With(new(), sw => sw.VisibleEntries.FirstOrDefault(e => e.Window.Handle == hwnd)?.Window);
+            if (front is null) { PumpFor(300); continue; }
+            var quick = new QuickViewSettings { Exclude = [new() { Process = front.ProcessName }] };
+            var shown = With(new(), sw => sw.VisibleEntries[0].Window.Handle == hwnd ? sw.SelectedEntry == sw.VisibleEntries[1] : (bool?)null);
+            var hidden = With(quick, sw => sw.SelectedEntry == sw.VisibleEntries[0] && sw.VisibleEntries.All(e => e.Window.Handle != hwnd));
+            if (Deskwise.Core.Interop.Native.GetForegroundWindow() != hwnd) continue;
+            starts ??= shown;
+            startsLeftOut ??= hidden;
+        }
+        void ExpectIfSeen(string what, bool? ok) { if (ok is { } b) Expect(what, b); else report.AppendLine($"NOT CHECKED  quick view: {what} (no listed window stayed in front)"); }
+        ExpectIfSeen("starts on the window before the one you're in", starts);
+        ExpectIfSeen("and still does when the one you're in is left out", startsLeftOut);
+
+        foreach (double percent in new[] { 20.0, 40, 100 })
+            foreach (double size in new[] { 0.4, 0.8, 1.5 })
+            {
+                var (width, most, cut) = With(new() { Width = percent, Size = size }, sw =>
+                {
+                    var p = sw.Panels[0];
+                    double monitor = p.Monitor.WorkArea.Width / VisualTreeHelper.GetDpi(p).DpiScaleX;
+                    bool cutOff = sw.VisibleEntries.Any(e => e.Card.TransformToAncestor(p).TransformBounds(new Rect(e.Card.RenderSize)) is var r && (r.Left < 0 || r.Right > p.ActualWidth));
+                    // One card is the least there can be.
+                    return (p.ActualWidth, Math.Max(monitor * percent / 100, 280 * size + 80), cutOff);
+                });
+                Expect($"{percent}% wide, cards {size:0.0#}: {width:0} of at most {most:0}", width <= most + 1 && !cut);
+            }
+        foreach (var (name, quick) in new (string, QuickViewSettings)[]
+                 { ("quick-narrow", new() { Width = 30, Show = 8 }), ("quick-text", new() { Width = 40, Style = "text", Size = 1 }), ("quick-icons", new() { Show = 5, Style = "icons" }) })
+            With(quick, sw => { Render(sw.Panels[0], Path.ChangeExtension(pngPath, $".{name}.png"), SwitcherPanel.Bg); return 0; });
+        return report.ToString();
+    }
+
     internal static void PumpFor(int ms)
     {
         var frame = new System.Windows.Threading.DispatcherFrame();
@@ -845,7 +946,8 @@ static class DevTools
         foreach (bool activeOnly in new[] { false, true })
         {
             var config = ConfigStore.Clone(original);
-            config.Switcher.QuickActiveMonitor = activeOnly;
+            config.Switcher.Quick ??= new();
+            config.Switcher.Quick.ActiveMonitor = activeOnly;
             var quick = new WindowSwitcher(vd, new TestHost(config, pngPath + ".rules.json"));
             var panels = quick.OpenOffScreen(SwitcherView.Quick);
             string name = activeOnly ? "quick-monitor" : "quick";
@@ -857,6 +959,8 @@ static class DevTools
                 + (activeOnly ? $", all on that monitor {oneMonitor}" : "") + $" -> {Path.GetFileName(file)}");
             quick.Hide();
         }
+
+        report.Append(CheckQuickView(vd, original, pngPath));
 
         // The menu, for a browser window if there is one (it has both "Always for" submenus).
         var host = new TestHost(ConfigStore.Clone(original), pngPath + ".rules.json");

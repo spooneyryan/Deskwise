@@ -40,7 +40,7 @@ Start `src/Deskwise/bin/Debug/net10.0-windows/Deskwise.exe` (from the project fo
 right-click has *Settings…*, *Pause rules*, *Recent activity* and *Utilities* (*Open config file*, *Start with Windows* and
 *Remove Deskwise from this PC…*).
 
-**Settings window.** *Settings…* in the tray menu (or `Deskwise.exe --edit`) opens a window with a page list on the left: *Rules* (the rule list and editor), *Switcher* (shortcut, previews, how groups look), *Desktops*, *Monitors* (sticky monitors, new windows, touchscreens) and *Advanced*. One Save at the bottom covers every page. On the Rules page you build rules:
+**Settings window.** *Settings…* in the tray menu (or `Deskwise.exe --edit`) opens a window with a page list on the left: *Rules* (the rule list and editor), *Switcher* (shortcut, previews, how groups look), *Quick view* (its size and which windows it lists), *Desktops*, *Monitors* (sticky monitors, new windows, touchscreens) and *Advanced*. One Save at the bottom covers every page. On the Rules page you build rules:
 - Fill a rule in from an open window.
 - Pick desktops and monitors by name from drop-downs.
 - See which open windows a rule matches as you type.
@@ -73,7 +73,10 @@ opening until you set it up again or choose your browser in Windows' default app
 current desktop's windows, most recent first, with no search, groups or desktop buttons: hold the keys, press Tab
 (Shift+Tab back) to move, let go to switch. On the *Switcher* page, Alt+Tab and Win+Tab can each open Windows'
 Alt+Tab, Windows' Task View, the quick view or the full view. Alt+Tab is Windows' own and Win+Tab the full view
-unless you change them. The quick view can be limited to the monitor of the window you're in. Deskwise builds
+unless you change them. On the *Quick view* page you can set how wide it may get (more windows than fit start another
+row), the size of its cards, and whether they are live previews, icons or just titles. You can also choose how many
+windows it lists, whether it takes in other desktops, only the monitor you're working on, or skips minimized windows,
+and which apps to always leave out (or only their windows with a certain title). Those stay in the full view. Deskwise builds
 the switcher out of sight when it starts, so the first open is as quick as the rest.
 
 Drag a card onto a desktop button at the top right to move that window to that desktop. While you drag,
@@ -203,7 +206,7 @@ isn't moved. New tabs open inside an existing browser window, so they go whereve
 | --- | --- |
 | `winTab` | what Win+Tab opens: `"full"`, `"quick"`, `"taskview"` (Windows' own) or `"alttab"` (Windows' Alt+Tab, staying open) |
 | `altTab` | what Alt+Tab opens: `"alttab"` (Windows' own), `"quick"`, `"full"` or `"taskview"` |
-| `quickActiveMonitor` | the quick view lists only the windows on the monitor of the window you're in, and opens there |
+| `quick` | the quick view: `width` (the widest it gets, in percent of the monitor, 20 to 100, default 85), `size` (of its cards, 0.4 to 1.5, default 0.8), `show` (how many windows, the most recent; leave out for all), `style` (`"previews"`, `"icons"` or `"text"`; leave out to follow `thumbnails`), `allDesktops`, `activeMonitor` (only the monitor of the window you're in, and open there), `skipMinimized`, and `exclude`: windows to leave out, each matched as in a rule, e.g. `[{ "process": "Discord" }, { "process": "chrome", "title": "YouTube" }]`. An older `quickActiveMonitor` still works |
 | `hotkey` | an extra shortcut for the full view, e.g. `"Ctrl+Alt+Space"`; empty for none. In older configs `"Win+Tab"` here meant what `"winTab": "full"` means now |
 | `groupBy` | `"rule"` (rule groups, the rest together), `"app"`, `"desktop"` or `"none"` |
 | `allDesktops` | include windows from other desktops |
@@ -290,7 +293,7 @@ without taking focus, to `out.png` and `out.settings.png`. It also writes `out.p
 config survives a load and save through the editor unchanged, and whether the settings search finds every setting and
 goes to it (`out.search.png`, `out.found.png`).
 `--render-switcher out.png` does the same for the switcher in both monitor layouts (`out.one-1.png`,
-`out.each-N.png`), the quick view (`out.quick.png`, `out.quick-monitor.png`) and its right-click menu (`out.menu.png`). It also uses the menu's rule items on a copy of the
+`out.each-N.png`), the quick view (`out.quick.png`, `out.quick-monitor.png`; `out.quick-narrow.png`, `out.quick-text.png` and `out.quick-icons.png` with some of its settings, which it also checks) and its right-click menu (`out.menu.png`). It also uses the menu's rule items on a copy of the
 config and checks that undoing them restores it, and that the gear opens the settings. Both renders can run while Deskwise is running and touch no
 windows.
 `--render-tray out.png` draws the tray menu and its *Utilities* submenu (`out.utilities.png`).

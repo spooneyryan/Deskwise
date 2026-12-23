@@ -63,6 +63,7 @@ public partial class RulesEditorWindow
             {
                 "rules" => RulePanel,
                 "switcher" => PageSwitcher,
+                "quick" => PageQuick,
                 "desktops" => PageDesktops,
                 "monitors" => PageMonitors,
                 _ => PageAdvanced,

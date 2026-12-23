@@ -89,6 +89,7 @@ public partial class RulesEditorWindow : Window
         string page = _vm.Page;
         PageRules.Visibility = Show(page == "rules");
         PageSwitcher.Visibility = Show(page == "switcher");
+        PageQuick.Visibility = Show(page == "quick");
         PageDesktops.Visibility = Show(page == "desktops");
         PageMonitors.Visibility = Show(page == "monitors");
         PageAdvanced.Visibility = Show(page == "advanced");
@@ -148,6 +149,26 @@ public partial class RulesEditorWindow : Window
 
     void Refresh_Click(object sender, RoutedEventArgs e) => _vm.RefreshEnvironment();
 
+    // ---------- Quick view ----------
+
+    void QuickExcludePicker_DropDownOpened(object sender, EventArgs e) => _vm.RefreshEnvironment(); // the windows open now
+
+    void QuickExcludePicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (QuickExcludePicker.SelectedItem is not WindowChoice choice) return;
+        _vm.AddQuickExclude(choice.Window);
+        QuickExcludePicker.SelectedItem = null;
+    }
+
+    void QuickExcludeAdd_Click(object sender, RoutedEventArgs e) => _vm.AddQuickExclude();
+
+    void QuickExcludeRemove_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is QuickExcludeRow row) _vm.RemoveQuickExclude(row);
+    }
+
+    void QuickShortcuts_Click(object sender, RoutedEventArgs e) => _vm.Page = "switcher";
+
     // ---------- Saving ----------
 
     /// <summary>Validates and writes the file. Returns false (and says why) if it could not.</summary>
@@ -156,7 +177,7 @@ public partial class RulesEditorWindow : Window
         if (_vm.Validate() is { } problem)
         {
             if (problem.Rule is { } r) _vm.Selected = r;
-            else _vm.Page = "switcher"; // the only setting that can be wrong is the switcher's shortcut
+            else _vm.Page = problem.Page;
             _vm.Status = "Not saved. " + problem.Message;
             return false;
         }

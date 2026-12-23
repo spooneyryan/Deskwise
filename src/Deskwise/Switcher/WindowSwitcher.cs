@@ -139,7 +139,11 @@ public sealed partial class WindowSwitcher
         catch (Exception) { _warming = false; try { Hide(); } catch (Exception) { } return; }
         _main.Dispatcher.BeginInvoke(() => { if (_warming) { Hide(); _warming = false; } }, DispatcherPriority.ContextIdle);
     }
-    internal bool Thumbnails => _host.Config.Switcher.Thumbnails;
+    internal bool Thumbnails => ShowsPreviews(_host.Config.Switcher, Quick);
+
+    /// <summary>Whether this view has live previews. The quick view can differ from the full one.</summary>
+    internal static bool ShowsPreviews(SwitcherConfig settings, bool quick) =>
+        quick && settings.QuickView.SafeStyle is { } style ? style == "previews" : settings.Thumbnails;
     internal bool LargeIcons => _host.Config.Switcher.LargeIcons;
 
     /// <summary>The big icon for a card's preview corner, looked up once per window while the switcher is open.</summary>
@@ -193,7 +197,8 @@ public sealed partial class WindowSwitcher
         }
         _monitors = Monitors.GetAll();
         var home = HomeMonitor(settings);
-        if (Quick && settings.QuickActiveMonitor) home = Monitors.ForWindow(Native.GetForegroundWindow(), _monitors) ?? home;
+        var inFront = Native.GetForegroundWindow();
+        if (Quick && settings.QuickView.ActiveMonitor) home = Monitors.ForWindow(inFront, _monitors) ?? home;
         SetUpPanels(settings.OnEachMonitor && !Quick ? _monitors : [home], home);
         _sections = !Quick && !settings.OnEachMonitor && settings.MonitorSections && _monitors.Count > 1;
         if (!warm) foreach (var p in _panels) p.StartBackdrop(); // frosted glass: read the screen while the cards are built
@@ -204,7 +209,9 @@ public sealed partial class WindowSwitcher
         foreach (var p in _panels) p.SetFilterText("");
         Rebuild();
         // Preselect the window you were on before the current one, so Win+Tab, Enter flips between two windows.
-        var second = _visible.OrderBy(e => e.Mru).Skip(1).FirstOrDefault() ?? _visible.FirstOrDefault();
+        // If the window you're in isn't listed (on the quick view's exclude list, say), the one before it comes first.
+        bool leftOut = _leftOut.Contains(inFront);
+        var second = _visible.OrderBy(e => e.Mru).Skip(leftOut ? 0 : 1).FirstOrDefault() ?? _visible.FirstOrDefault();
         _selected = second is null ? 0 : _visible.IndexOf(second);
         UpdateSelection();
         _media.ForgetTabs();
@@ -277,9 +284,14 @@ public sealed partial class WindowSwitcher
 
     // ---------- Data ----------
 
+    /// <summary>App windows the last <see cref="LoadEntries"/> saw but didn't list.</summary>
+    readonly HashSet<IntPtr> _leftOut = new();
+
     void LoadEntries()
     {
+        _leftOut.Clear();
         var cfg = _host.Config;
+        var quick = cfg.Switcher.QuickView;
         uint ownPid = (uint)Environment.ProcessId;
         var current = _desktops.FirstOrDefault(d => d.IsCurrent);
         var ruleGroupOrder = cfg.Rules.Where(r => r.Group is not null && !r.Disabled).Select(r => r.Group!).Distinct().ToList();
@@ -288,15 +300,18 @@ public sealed partial class WindowSwitcher
         int mru = 0;
         foreach (var w in WindowEnumerator.GetAppWindows())
         {
+            _leftOut.Add(w.Handle);
+            if (Quick && quick.Limit > 0 && list.Count == quick.Limit) continue; // they come most recent first
             if (w.ProcessId == ownPid && w.Handle != TestWindow) continue;
+            if (Quick && (quick.SkipMinimized && w.Minimized || quick.Excludes(w))) continue;
             var resolved = cfg.Resolve(w);
             if (resolved.HideFromSwitcher) continue;
             bool pinned = _vd.IsAvailable && _vd.IsWindowPinned(w.Handle);
             var did = _vd.GetWindowDesktopId(w.Handle);
             var desktop = _desktops.FirstOrDefault(d => d.Id == did);
-            if ((Quick || !cfg.Switcher.AllDesktops) && !pinned && desktop is not null && desktop.Id != current?.Id) continue;
+            if (!(Quick ? quick.AllDesktops : cfg.Switcher.AllDesktops) && !pinned && desktop is not null && desktop.Id != current?.Id) continue;
             var monitor = Monitors.ForWindow(w.Handle, _monitors);
-            if (Quick && cfg.Switcher.QuickActiveMonitor && monitor?.Handle != _main.Monitor.Handle) continue;
+            if (Quick && quick.ActiveMonitor && monitor?.Handle != _main.Monitor.Handle) continue;
 
             string group = Quick ? "" : cfg.Switcher.GroupBy.ToLowerInvariant() switch
             {
@@ -305,6 +320,7 @@ public sealed partial class WindowSwitcher
                 "app" => resolved.Group ?? (w.ProcessName.Length > 0 ? w.ProcessName : "Other"),
                 _ => resolved.Group ?? "Windows",
             };
+            _leftOut.Remove(w.Handle);
             list.Add(new Entry
             {
                 Window = w, Group = group, Desktop = desktop, Pinned = pinned, Mru = mru++,
@@ -550,6 +566,7 @@ public sealed partial class WindowSwitcher
     }
 
     internal IReadOnlyList<Entry> VisibleEntries => _visible;
+    internal Entry? SelectedEntry => _visible.ElementAtOrDefault(_selected);
     internal IReadOnlyList<SwitcherPanel> Panels => _panels;
 
     /// <summary>For <see cref="DevTools"/>: one of Deskwise's own windows to list (its others never are).</summary>

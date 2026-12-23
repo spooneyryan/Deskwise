@@ -349,6 +349,16 @@ static class ExtraTests
             var again = JsonSerializer.Deserialize<RuleConfig>(json, ConfigStore.Options)!;
             Check(JsonSerializer.Serialize(again, ConfigStore.Options) == json && again.DesktopKeys?.Move == "Ctrl+Win+Shift" && again.Rules[0].Position == "left" && again.LinkRules?.Count == 2 && again.RestoreLayout,
                 "the new settings survive a save and load");
+            // The quick view's settings, and the one it had before they were together.
+            var old = JsonSerializer.Deserialize<SwitcherConfig>("""{ "altTab": "quick", "quickActiveMonitor": true }""", ConfigStore.Options)!;
+            old.Normalize();
+            string newer = JsonSerializer.Serialize(old, ConfigStore.Options);
+            Check(old.QuickView.ActiveMonitor && !newer.Contains("quickActiveMonitor") && newer.Contains("activeMonitor"), "quickActiveMonitor from an older config moves into the quick view's settings");
+            var odd = JsonSerializer.Deserialize<SwitcherConfig>("""{ "quick": { "width": 500, "size": 0, "show": -2, "style": "Text", "exclude": [ { "process": "Discord.exe" } ] } }""", ConfigStore.Options)!.QuickView;
+            Check(odd is { SafeWidth: 100, SafeSize: 0.4, Limit: 0, SafeStyle: "text" }, "its numbers are kept in range");
+            var untouched = new SwitcherConfig { Quick = new() };
+            untouched.Normalize();
+            Check(untouched.Quick is null, "with everything as usual it is left out of the file");
             string plain = JsonSerializer.Serialize(new RuleConfig(), ConfigStore.Options);
             Check(!plain.Contains("desktopKeys") && !plain.Contains("linkRules") && !plain.Contains("restoreLayout") && !plain.Contains("position"), "and are left out of the file when unused");
         }

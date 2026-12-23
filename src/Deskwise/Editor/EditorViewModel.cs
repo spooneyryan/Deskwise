@@ -164,6 +164,33 @@ public sealed class LinkRuleRow : Observable
     };
 }
 
+/// <summary>Windows the quick view leaves out: an app, or only its windows with a certain title.</summary>
+public sealed class QuickExcludeRow : Observable
+{
+    string _process = "", _title = "";
+    WindowMatch _other = new();
+    public string Process { get => _process; set => Set(ref _process, (value ?? "").Trim()); }
+    public string Title { get => _title; set { if (Set(ref _title, value ?? "")) Raise(nameof(Error)); } }
+    /// <summary>What else a hand-written entry matches on, which the page only shows.</summary>
+    public string Other => _other.IsEmpty ? "" : $"Also from the config file: {_other}";
+    public string? Error => RuleViewModel.RegexError(Title);
+    public bool IsEmpty => Process.Length + Title.Length == 0 && _other.IsEmpty;
+    public event Action? Changed;
+    protected override void OnChanged(string? p) => Changed?.Invoke();
+
+    public static QuickExcludeRow From(WindowMatch m) => new()
+    {
+        _process = m.Process ?? "", _title = m.Title ?? "",
+        _other = new WindowMatch { Class = m.Class, AppId = m.AppId, Path = m.Path },
+    };
+
+    public WindowMatch ToMatch() => new()
+    {
+        Process = Process.Length > 0 ? Process : null, Title = Title.Length > 0 ? Title : null,
+        Class = _other.Class, AppId = _other.AppId, Path = _other.Path,
+    };
+}
+
 /// <summary>One rule as the editor shows it. Empty strings mean "not set".</summary>
 public sealed class RuleViewModel : Observable
 {
@@ -206,7 +233,7 @@ public sealed class RuleViewModel : Observable
     public string? MatchError => HasMatch ? null : "Fill in at least one field, or the rule matches nothing.";
     public bool IsValid => HasMatch && TitleError is null && AppIdError is null;
 
-    static string? RegexError(string pattern)
+    internal static string? RegexError(string pattern)
     {
         if (pattern.Length == 0) return null;
         try { _ = new Regex(pattern); return null; }
@@ -329,7 +356,7 @@ public sealed class EditorViewModel : Observable
 
     public bool HasSelection => _selected is not null;
     string _page = "rules";
-    /// <summary>The page showing: "rules", "switcher", "desktops", "monitors" or "advanced".</summary>
+    /// <summary>The page showing: "rules", "switcher", "quick", "desktops", "monitors" or "advanced".</summary>
     public string Page { get => _page; set => Set(ref _page, value); }
     public bool IsDirty { get => _isDirty; set => Set(ref _isDirty, value); }
     public string Status { get => _status; set => Set(ref _status, value); }
@@ -373,12 +400,80 @@ public sealed class EditorViewModel : Observable
     bool _newWindowsStartup;
     public bool NewWindowsIncludeStartup { get => _newWindowsStartup; set => Set(ref _newWindowsStartup, value); }
     string _altTabOpens = "alttab", _winTabOpens = "full";
-    bool _quickActiveMonitor;
     /// <summary>What Alt+Tab opens: "alttab" (Windows' own), "taskview", "quick" or "full".</summary>
-    public string AltTabOpens { get => _altTabOpens; set { if (value is not null) Set(ref _altTabOpens, value); } }
+    public string AltTabOpens { get => _altTabOpens; set { if (value is not null && Set(ref _altTabOpens, value)) Raise(nameof(QuickUnused)); } }
     /// <summary>What Win+Tab opens: "taskview" (Windows' own), "alttab", "quick" or "full".</summary>
-    public string WinTabOpens { get => _winTabOpens; set { if (value is not null) Set(ref _winTabOpens, value); } }
+    public string WinTabOpens { get => _winTabOpens; set { if (value is not null && Set(ref _winTabOpens, value)) Raise(nameof(QuickUnused)); } }
+
+    // ---------- Quick view ----------
+
+    /// <summary>Neither shortcut opens the quick view, so its page's settings change nothing yet.</summary>
+    public bool QuickUnused => AltTabOpens != "quick" && WinTabOpens != "quick";
+    bool _quickAllDesktops, _quickActiveMonitor, _quickSkipMinimized;
+    double _quickWidth = 85, _quickSize = 80;
+    string _quickShow = "0", _quickStyle = "";
+    public bool QuickAllDesktops { get => _quickAllDesktops; set => Set(ref _quickAllDesktops, value); }
     public bool QuickActiveMonitor { get => _quickActiveMonitor; set => Set(ref _quickActiveMonitor, value); }
+    public bool QuickSkipMinimized { get => _quickSkipMinimized; set => Set(ref _quickSkipMinimized, value); }
+    /// <summary>The widest it gets, in percent of the monitor.</summary>
+    public double QuickWidth { get => _quickWidth; set { if (Set(ref _quickWidth, value)) Raise(nameof(QuickWidthText)); } }
+    public string QuickWidthText => $"{QuickWidth:0.#}% of the monitor";
+    /// <summary>Card size, in percent of the full view's normal cards.</summary>
+    public double QuickSize { get => _quickSize; set { if (Set(ref _quickSize, value)) Raise(nameof(QuickSizeText)); } }
+    public string QuickSizeText => $"{QuickSize:0.#}%";
+    /// <summary>How many windows it lists; "0" for all.</summary>
+    public string QuickShow { get => _quickShow; set { if (value is not null) Set(ref _quickShow, value); } }
+    public ObservableCollection<Option> QuickShowOptions { get; } = new(new[] { new Option("All of them", "0") }.Concat(
+        new[] { 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 30 }.Select(n => new Option($"The {n} most recent", n.ToString()))));
+    public string QuickStyle { get => _quickStyle; set { if (value is not null) Set(ref _quickStyle, value); } }
+    public IReadOnlyList<Option> QuickStyleOptions { get; } =
+    [
+        new("The same as the full view", ""), new("Live previews", "previews"),
+        new("App icons", "icons"), new("Text: small icon and title only", "text"),
+    ];
+    public ObservableCollection<QuickExcludeRow> QuickExcludes { get; } = new();
+
+    void AddQuickExclude(QuickExcludeRow row)
+    {
+        row.Changed += () => IsDirty = true;
+        QuickExcludes.Add(row);
+        IsDirty = true;
+    }
+    public void AddQuickExclude() => AddQuickExclude(new QuickExcludeRow());
+    /// <summary>Leaves this window's app out, unless it already is.</summary>
+    public void AddQuickExclude(WindowInfo w)
+    {
+        var match = w.ProcessName.Length > 0 ? new WindowMatch { Process = w.ProcessName } : new WindowMatch { Class = w.ClassName };
+        var row = QuickExcludeRow.From(match);
+        if (!QuickExcludes.Any(r => r.ToMatch().ToString().Equals(match.ToString(), StringComparison.OrdinalIgnoreCase))) AddQuickExclude(row);
+    }
+    public void RemoveQuickExclude(QuickExcludeRow row) { if (QuickExcludes.Remove(row)) IsDirty = true; }
+
+    void LoadQuickView(QuickViewSettings q)
+    {
+        QuickWidth = q.SafeWidth;
+        QuickSize = Math.Round(q.SafeSize * 100, 1);
+        EnsureOption(QuickShowOptions, q.Limit.ToString(), v => $"The {v} most recent");
+        QuickShow = q.Limit.ToString();
+        QuickStyle = q.SafeStyle ?? "";
+        QuickAllDesktops = q.AllDesktops;
+        QuickActiveMonitor = q.ActiveMonitor;
+        QuickSkipMinimized = q.SkipMinimized;
+        QuickExcludes.Clear();
+        foreach (var m in q.Exclude ?? []) AddQuickExclude(QuickExcludeRow.From(m));
+    }
+
+    QuickViewSettings? ToQuickView()
+    {
+        var q = new QuickViewSettings
+        {
+            Width = QuickWidth, Size = Math.Round(QuickSize / 100, 3), Show = int.Parse(QuickShow), Style = QuickStyle.Length > 0 ? QuickStyle : null,
+            AllDesktops = QuickAllDesktops, ActiveMonitor = QuickActiveMonitor, SkipMinimized = QuickSkipMinimized,
+            Exclude = QuickExcludes.Where(r => !r.IsEmpty).Select(r => r.ToMatch()).ToList() is { Count: > 0 } list ? list : null,
+        };
+        return q.IsDefault ? null : q;
+    }
+
     public IReadOnlyList<Option> AltTabOptions { get; } =
     [
         new("Windows' Alt+Tab (as usual)", "alttab"), new("Deskwise quick view", "quick"),
@@ -689,7 +784,7 @@ public sealed class EditorViewModel : Observable
         Hotkey = config.Switcher.ExtraHotkey ?? "";
         AltTabOpens = config.Switcher.AltTabAction;
         WinTabOpens = config.Switcher.WinTabAction;
-        QuickActiveMonitor = config.Switcher.QuickActiveMonitor;
+        LoadQuickView(config.Switcher.QuickView);
         GroupBy = GroupByOptions.FirstOrDefault(o => o.Value.Equals(config.Switcher.GroupBy, StringComparison.OrdinalIgnoreCase))?.Value ?? "rule";
         AllDesktops = config.Switcher.AllDesktops;
         Thumbnails = config.Switcher.Thumbnails;
@@ -756,7 +851,7 @@ public sealed class EditorViewModel : Observable
         Switcher = new SwitcherConfig
         {
             Enabled = SwitcherEnabled, Hotkey = Hotkey.Trim(), WinTab = WinTabOpens, AltTab = AltTabOpens,
-            QuickActiveMonitor = QuickActiveMonitor, GroupBy = GroupBy,
+            Quick = ToQuickView(), GroupBy = GroupBy,
             AllDesktops = AllDesktops, Thumbnails = Thumbnails,
             Monitors = SwitcherMonitors, ShowOn = ShowOn, MonitorSections = MonitorSections,
             LargeIcons = LargeIcons,
@@ -781,28 +876,30 @@ public sealed class EditorViewModel : Observable
         MonitorNames = NamesToSave(),
     };
 
-    /// <summary>Returns a description of the first problem that would make the file unusable, or null.</summary>
-    public (RuleViewModel? Rule, string Message)? Validate()
+    /// <summary>The first problem that would make the file unusable (its rule, or the page it's on), or null.</summary>
+    public (RuleViewModel? Rule, string Message, string Page)? Validate()
     {
         foreach (var r in Rules)
         {
-            if (!r.HasMatch) return (r, $"“{r.DisplayName}”: {r.MatchError}");
-            if (r.TitleError is { } t) return (r, $"“{r.DisplayName}” title: {t}");
-            if (r.AppIdError is { } a) return (r, $"“{r.DisplayName}” app id: {a}");
+            if (!r.HasMatch) return (r, $"“{r.DisplayName}”: {r.MatchError}", "rules");
+            if (r.TitleError is { } t) return (r, $"“{r.DisplayName}” title: {t}", "rules");
+            if (r.AppIdError is { } a) return (r, $"“{r.DisplayName}” app id: {a}", "rules");
         }
-        if (SwitcherEnabled && HotkeyError is { } h) return (null, "Extra shortcut: " + h);
-        if (LookError is { } look) return (null, "Appearance: " + look);
-        if (MonitorNameError is { } names) return (null, "Monitor names: " + names);
+        if (SwitcherEnabled && HotkeyError is { } h) return (null, "Extra shortcut: " + h, "switcher");
+        if (LookError is { } look) return (null, "Appearance: " + look, "switcher");
+        foreach (var r in QuickExcludes)
+            if (r.Error is { } bad) return (null, $"Quick view, “{(r.Process.Length > 0 ? r.Process : r.Title)}” title: {bad}", "quick");
+        if (MonitorNameError is { } names) return (null, "Monitor names: " + names, "monitors");
         foreach (var r in Rules)
-            if (r.Position.Length > 0 && !Placement.IsValid(r.Position)) return (r, $"“{r.DisplayName}”: the size and place “{r.Position}” isn't one Deskwise knows.");
+            if (r.Position.Length > 0 && !Placement.IsValid(r.Position)) return (r, $"“{r.DisplayName}”: the size and place “{r.Position}” isn't one Deskwise knows.", "rules");
         foreach (var keys in new[] { DesktopSwitchKeys, DesktopMoveKeys })
         {
             if (keys.Length == 0) continue;
             try { Deskwise.Hotkey.ParseModifiers(keys); }
-            catch (FormatException e) { return (null, "Desktop shortcuts: " + e.Message); }
+            catch (FormatException e) { return (null, "Desktop shortcuts: " + e.Message, "desktops"); }
         }
         if (DesktopSwitchKeys.Length > 0 && DesktopSwitchKeys.Equals(DesktopMoveKeys, StringComparison.OrdinalIgnoreCase))
-            return (null, "Desktop shortcuts: switching and sending a window need different keys.");
+            return (null, "Desktop shortcuts: switching and sending a window need different keys.", "desktops");
         return null;
     }
 

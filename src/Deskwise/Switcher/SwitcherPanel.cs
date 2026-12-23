@@ -50,8 +50,8 @@ sealed class SwitcherPanel : Window
     ImageBrush? _backdrop;
     /// <summary>The quick view: no search or desktops, one size of card, as wide as its cards.</summary>
     bool _quick;
-    double _quickWidth = 420;
-    static readonly GroupLook QuickLook = new() { Scale = 0.8 };
+    QuickViewSettings _quickSettings = QuickViewSettings.Default;
+    int _quickCount;
 
     public MonitorInfo Monitor { get; set; } = null!;
     public bool IsMain { get; set; }
@@ -335,10 +335,12 @@ sealed class SwitcherPanel : Window
         _groups.Children.Clear();
         if (_quick)
         {
-            double s = QuickLook.SafeScale, card = 280 * s + 2 * Math.Max(3, 6 * s);
-            _quickWidth = entries.Count == 0 ? 420 : entries.Count * card + 36 + 2; // the window's own margins, and rounding
+            _quickSettings = settings.QuickView;
+            _quickCount = entries.Count;
         }
 
+        bool previews = WindowSwitcher.ShowsPreviews(settings, _quick);
+        var quickLook = new GroupLook { Scale = _quickSettings.SafeSize, Style = _quickSettings.SafeStyle == "text" ? "text" : "previews" };
         IntPtr? monitor = null;
         string? group = null;
         WrapPanel? wrap = null;
@@ -355,7 +357,7 @@ sealed class SwitcherPanel : Window
             }
             if (wrap is null || e.Group != group)
             {
-                look = _quick ? QuickLook : settings.LookFor(e.Group);
+                look = _quick ? quickLook : settings.LookFor(e.Group);
                 if (e.Group.Length > 0)
                 {
                     int shown = entries.Count(x => x.Group == e.Group && (!sections || (x.Monitor?.Handle ?? IntPtr.Zero) == mon));
@@ -373,10 +375,27 @@ sealed class SwitcherPanel : Window
                 _groups.Children.Add(wrap);
                 group = e.Group;
             }
-            wrap.Children.Add(BuildCard(e, settings.Thumbnails, look, settings.LargeIcons));
+            wrap.Children.Add(BuildCard(e, previews, look, settings.LargeIcons));
         }
         if (entries.Count == 0)
             _groups.Children.Add(new TextBlock { Text = emptyText, Foreground = Dim, FontSize = 15, Margin = new Thickness(6, 20, 0, 20) });
+    }
+
+    /// <summary>
+    /// How wide the panel is on a monitor this wide (in its own units). The quick view is as wide as its cards, in as
+    /// many whole columns as its width setting has room for.
+    /// </summary>
+    double WidthOn(double monitor)
+    {
+        if (!_quick) return Math.Min(1560, monitor * 0.85);
+        if (_quickCount == 0) return Math.Min(420, monitor);
+        const double around = 36 + 2; // the window's own margins, and rounding
+        double s = _quickSettings.SafeSize, card = 280 * s + 2 * Math.Max(3, 6 * s);
+        double room = monitor * _quickSettings.SafeWidth / 100 - around;
+        if (_quickCount * card <= room) return _quickCount * card + around;
+        // More than one row may need the scroll bar.
+        double bar = SystemParameters.VerticalScrollBarWidth;
+        return Math.Min(Math.Max(1, (int)((room - bar) / card)) * card + around + bar, monitor);
     }
 
     /// <summary>Beside a limited group's name: shows all its windows, or only the most recent again.</summary>
@@ -628,8 +647,7 @@ sealed class SwitcherPanel : Window
         {
             ShowActivated = false;
             Left = Top = -20000;
-            double room = Monitor.WorkArea.Width / (VisualTreeHelper.GetDpi(this).DpiScaleX) * 0.85;
-            Width = Math.Min(_quick ? _quickWidth : 1560, room);
+            Width = WidthOn(Monitor.WorkArea.Width / VisualTreeHelper.GetDpi(this).DpiScaleX);
             _scroller.MaxHeight = Monitor.WorkArea.Height * 0.85 - 100;
             Show();
             return;
@@ -643,7 +661,7 @@ sealed class SwitcherPanel : Window
         // Move onto the monitor first so WPF switches to that monitor's DPI, then size and center.
         Native.SetWindowPos(_hwnd, IntPtr.Zero, work.Left + 10, work.Top + 10, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
         double scale = GetDpiForWindow(_hwnd) / 96.0;
-        Width = Math.Min(_quick ? _quickWidth : 1560, work.Width / scale * 0.85);
+        Width = WidthOn(work.Width / scale);
         _scroller.MaxHeight = work.Height / scale * 0.85 - 100;
         UpdateLayout();
         Recenter();

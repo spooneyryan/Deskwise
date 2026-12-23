@@ -100,6 +100,7 @@
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBoxItem Tag="rules" Content="Rules" ToolTip="Which windows go where, and how they're grouped" />
                     <ListBoxItem Tag="switcher" Content="Switcher" ToolTip="The window switcher: shortcut, previews, groups" />
+                    <ListBoxItem Tag="quick" Content="Quick view" ToolTip="The quick strip of windows: size, how many, what's left out" />
                     <ListBoxItem Tag="desktops" Content="Desktops" ToolTip="Switching between virtual desktops" />
                     <ListBoxItem Tag="monitors" Content="Monitors" ToolTip="Sticky monitors, new windows, touchscreens" />
                     <ListBoxItem Tag="advanced" Content="Advanced" ToolTip="Startup behaviour and the config file" />
@@ -337,8 +338,6 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="Alt+Tab opens" Style="{StaticResource FieldLabel}" Margin="0" />
@@ -355,12 +354,10 @@
                     <TextBlock Grid.Row="1" Text="Win+Tab opens" Style="{StaticResource FieldLabel}" />
                     <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,3" ItemsSource="{Binding WinTabOptions}"
                               DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding WinTabOpens}" />
-                    <CheckBox Grid.Row="3" Grid.Column="1" Margin="0,3" IsChecked="{Binding QuickActiveMonitor}"
-                              Content="Quick view: only the windows on the monitor you're working on" />
-                    <TextBlock Grid.Row="4" Text="Extra shortcut" Style="{StaticResource FieldLabel}" Margin="0,8,0,0" />
-                    <TextBox Grid.Row="4" Grid.Column="1" Margin="0,8,0,3" Text="{Binding Hotkey, UpdateSourceTrigger=PropertyChanged}"
+                    <TextBlock Grid.Row="2" Text="Extra shortcut" Style="{StaticResource FieldLabel}" Margin="0,8,0,0" />
+                    <TextBox Grid.Row="2" Grid.Column="1" Margin="0,8,0,3" Text="{Binding Hotkey, UpdateSourceTrigger=PropertyChanged}"
                              ToolTip="Another shortcut for the full view, e.g. Ctrl+Alt+Space. Leave empty for none." />
-                    <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource Error}" Text="{Binding HotkeyError}" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource Error}" Text="{Binding HotkeyError}" />
                 </Grid>
                 <TextBlock Text="Full view" Style="{StaticResource Subsection}" Margin="0,14,0,0" />
                 <Grid Margin="0,8,0,0" IsEnabled="{Binding SwitcherEnabled}">
@@ -558,6 +555,128 @@
                     </Border>
                     <Button Content="Back to the dark look" Click="ResetLook_Click" HorizontalAlignment="Left" Margin="130,10,0,0" />
                 </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+            <ScrollViewer x:Name="PageQuick" Margin="-8,0,0,0" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel MaxWidth="780" HorizontalAlignment="Left" Margin="8,0,14,0">
+                    <StackPanel.Resources>
+                        <BooleanToVisibilityConverter x:Key="WhenTrue" />
+                    </StackPanel.Resources>
+                    <TextBlock Text="Quick view" Style="{StaticResource PageTitle}" />
+                    <TextBlock Style="{StaticResource Help}" Text="A strip of windows, most recent first: hold the keys, press Tab to move, let go to switch. Colours, and the monitor it opens on, are on the Switcher page." />
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,4" Visibility="{Binding QuickUnused, Converter={StaticResource WhenTrue}}">
+                        <TextBlock Text="No shortcut opens the quick view yet." VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <Button Content="Choose one on the Switcher page" Click="QuickShortcuts_Click" />
+                    </StackPanel>
+                    <StackPanel IsEnabled="{Binding SwitcherEnabled}">
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="130" />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Maximum width" Style="{StaticResource FieldLabel}" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,6">
+                            <Slider Width="260" Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                                    Value="{Binding QuickWidth}" VerticalAlignment="Center"
+                                    ToolTip="It's narrower when there are few windows, and starts another row when they don't fit." />
+                            <TextBlock Text="{Binding QuickWidthText}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Grid.Row="1" Text="Card size" Style="{StaticResource FieldLabel}" />
+                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,6">
+                            <Slider Width="260" Minimum="40" Maximum="150" TickFrequency="5" IsSnapToTickEnabled="True"
+                                    Value="{Binding QuickSize}" VerticalAlignment="Center"
+                                    ToolTip="100% is the normal size in the full view." />
+                            <TextBlock Text="{Binding QuickSizeText}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Grid.Row="2" Text="Show windows as" Style="{StaticResource FieldLabel}" />
+                        <ComboBox Grid.Row="2" Grid.Column="1" Margin="0,3" ItemsSource="{Binding QuickStyleOptions}"
+                                  DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding QuickStyle}" />
+                    </Grid>
+
+                    <TextBlock Style="{StaticResource Section}" Text="Which windows" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="130" />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Show at most" Style="{StaticResource FieldLabel}" />
+                        <ComboBox Grid.Column="1" Margin="0,3" ItemsSource="{Binding QuickShowOptions}"
+                                  DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding QuickShow}" />
+                        <CheckBox Grid.Row="1" Grid.Column="1" Margin="0,8,0,3" IsChecked="{Binding QuickActiveMonitor}"
+                                  Content="Only the windows on the monitor you're working on" />
+                        <CheckBox Grid.Row="2" Grid.Column="1" Margin="0,3" IsChecked="{Binding QuickAllDesktops}"
+                                  Content="Include windows from other desktops" />
+                        <CheckBox Grid.Row="3" Grid.Column="1" Margin="0,3" IsChecked="{Binding QuickSkipMinimized}"
+                                  Content="Leave out minimized windows" />
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Section}" Text="Always leave out" />
+                        <TextBlock Style="{StaticResource Info}" Margin="8,0,0,5" VerticalAlignment="Bottom">
+                                <TextBlock.ToolTip>
+                                    <ToolTip MaxWidth="460">
+                                        <TextBlock TextWrapping="Wrap" Text="These windows are never in the quick view. The full view still shows them; to hide a window from both, use a rule with “Hide these windows from the switcher”." />
+                                    </ToolTip>
+                                </TextBlock.ToolTip>
+                            </TextBlock>
+                    </StackPanel>
+                    <ItemsControl x:Name="QuickExcludeList" ItemsSource="{Binding QuickExcludes}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,2">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="240" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="300" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Text="{Binding Process, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="App"
+                                                 ToolTip="The app's program name, such as Discord or chrome. * stands for anything." />
+                                        <TextBlock Grid.Column="1" Text="title contains" Opacity="0.72" Margin="12,0,8,0" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="2" Margin="0,0,6,0" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Title"
+                                                 ToolTip="Optional. Leaves out only the windows with this in their title (a pattern, as in rules)." />
+                                        <Button Grid.Column="3" Content="✕" Click="QuickExcludeRemove_Click" ToolTip="Take this off the list" />
+                                    </Grid>
+                                    <TextBlock Style="{StaticResource Error}" Text="{Binding Error}" />
+                                    <TextBlock Text="{Binding Other}" Opacity="0.72" TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Style.Triggers>
+                                                    <Trigger Property="Text" Value="">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid Margin="0,6,0,20" HorizontalAlignment="Left">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="360" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Add an open app" Style="{StaticResource FieldLabel}" />
+                        <ComboBox x:Name="QuickExcludePicker" Grid.Column="1" ItemsSource="{Binding OpenWindows}"
+                                  DropDownOpened="QuickExcludePicker_DropDownOpened" SelectionChanged="QuickExcludePicker_SelectionChanged" />
+                        <Button Grid.Column="2" Content="Add by name" Margin="8,0,0,0" Click="QuickExcludeAdd_Click" />
+                    </Grid>
+                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
             <ScrollViewer x:Name="PageDesktops" Margin="-8,0,0,0" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
